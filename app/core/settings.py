@@ -18,6 +18,16 @@ class Settings(BaseSettings):
     tmdb_timeout_seconds: float = Field(default=10.0, gt=0)
     tmdb_vote_count_gte: int = Field(default=10, ge=0)
     exclude_future_releases: bool = True
+    anthropic_api_key: SecretStr | None = None
+    anthropic_model: str = "claude-haiku-5-5"
+    anthropic_timeout: float = Field(default=30.0, gt=0)
+    anthropic_max_tokens: int = Field(default=2048, gt=0)
+    anthropic_temperature: float = Field(
+        default=0.1,
+        ge=0.0,
+        le=1.0,
+    )
+    context_max_messages: int = Field(default=10, ge=0)
 
     @property
     def allowed_origins(self) -> list[str]:

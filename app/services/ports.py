@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
 
-from app.schemas import Series
+from app.recommendations.ranking import RankedSeries
+from app.schemas import Interpretation, Message, Narrative, Preferences, Series
 
 
 @dataclass(frozen=True)
@@ -48,3 +49,24 @@ class SeriesProvider(Protocol):
     async def get_detail(self, series_id: str) -> Series | None: ...
 
     async def list_genres(self) -> list[str]: ...
+
+
+class ConversationalProvider(Protocol):
+    """Async natural-language interpretation and grounding."""
+
+    async def interpret(
+        self,
+        message: str,
+        context: list[Message],
+        previous_preferences: Preferences | None,
+        allowed_genres: list[str],
+        min_year: int,
+        max_year: int,
+    ) -> Interpretation: ...
+
+    async def write(
+        self,
+        preferences: Preferences,
+        ranked_candidates: list[RankedSeries],
+        max_results: int,
+    ) -> Narrative: ...

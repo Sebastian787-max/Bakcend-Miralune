@@ -1,12 +1,18 @@
 # Miralune backend
 
+> **Documentos de referencia:** los archivos de `docs/` son copias del
+> repositorio `../MIRALUNE`. La fuente de verdad sigue siendo `MIRALUNE/`:
+> `docs/api-contract.md`, `docs/CONSTITUTION.md`, `docs/PLAN.md`,
+> `docs/PROJECT_SPEC.md` (copia de `PROJECT_SPEC .md`) y
+> `docs/TASKS.md` (copia de `TASKS .md`).
+
 ## Requisitos
 
 - Python 3.14
 
 ## Preparación
 
-Desde la carpeta `backend`:
+Desde la raíz de este repositorio:
 
 ```powershell
 python -m venv .venv

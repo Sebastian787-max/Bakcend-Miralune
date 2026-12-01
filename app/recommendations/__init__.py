@@ -1,0 +1,1 @@
+"""Pure recommendation rules."""

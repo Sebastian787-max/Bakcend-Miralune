@@ -171,7 +171,7 @@ Reglas de la arquitectura:
 
 ## 5. Estructura de carpetas
 
-Se propone simplificar la estructura inicial de la especificación sin perder la separación de responsabilidades. Las carpetas se crearán únicamente cuando sean necesarias.
+Se propone simplificar la estructura inicial de la especificación sin perder la separación de responsabilidades. El frontend y el backend viven en repositorios separados; las carpetas se crearán únicamente cuando sean necesarias.
 
 ```text
 miralune/
@@ -197,21 +197,11 @@ miralune/
 │   │   ├── utils/
 │   │   └── tests/
 │   └── package.json
-└── backend/
-    ├── app/
-    │   ├── api/
-    │   ├── core/
-    │   ├── schemas/
-    │   ├── services/
-    │   ├── recommendations/
-    │   ├── integrations/
-    │   └── main.py
-    ├── tests/
-    ├── requirements.txt
-    └── .env.example
 ```
 
-Los esquemas representarán datos en memoria y contratos de intercambio, no tablas. No se requiere una capa de repositorios de base de datos. Los puertos (`Protocol`) se ubicarán en `backend/app/services/ports.py`. Esta simplificación deberá aprobarse como parte del plan.
+El repositorio independiente `Bakcend-Miralune/` contiene la aplicación Python (`app/`), sus pruebas (`tests/`), `requirements.txt` y `.env.example`.
+
+Los esquemas representarán datos en memoria y contratos de intercambio, no tablas. No se requiere una capa de repositorios de base de datos. Los puertos (`Protocol`) se ubican en `../Bakcend-Miralune/app/services/ports.py`. Esta simplificación deberá aprobarse como parte del plan.
 
 ## 6. Módulos y responsabilidades
 

@@ -43,7 +43,7 @@ Las tecnologías obligatorias son **React** (interfaz), **Vite** (desarrollo y c
 
 - El frontend usa TypeScript, por lo que las extensiones son `.tsx` y `.ts`.
 - Identificadores en inglés; documentación en español. Sin espacios, caracteres especiales, abreviaturas oscuras ni nombres genéricos (`data1`, `temp2`).
-- `frontend/` y `backend/` permanecen separados; la estructura definitiva se aprueba en PLAN.md y no se crean carpetas o capas sin responsabilidad justificada.
+- `frontend/` y el repositorio `Bakcend-Miralune` permanecen separados; la estructura definitiva se aprueba en PLAN.md y no se crean carpetas o capas sin responsabilidad justificada.
 - Los comentarios explican decisiones, reglas de negocio y lógica no evidente; se documentan los endpoints y el proceso de instalación, y se eliminan los comentarios obsoletos o redundantes.
 
 ## 5. Restricciones no negociables

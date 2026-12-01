@@ -1,25 +1,38 @@
-"""Temporary recommendation request route for contract validation."""
+"""Conversational series recommendation endpoint."""
 
-from fastapi import APIRouter, Depends
-from fastapi.responses import JSONResponse
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.clock import Clock, get_clock
+from app.core.settings import Settings
+from app.recommendations.date_window import build_date_window
+from app.recommendations.normalization import normalize_text
+from app.recommendations.selection import select_recommendations
 from app.recommendations.year_range import allowed_year_range
 from app.schemas import (
-    ErrorDetail,
-    ErrorResponse,
+    Interpretation,
+    Recommendation,
     RecommendationRequest,
+    RecommendationResponse,
 )
+from app.schemas.limits import RECOMMENDATIONS_MAX_ITEMS
+from app.schemas.recommendations import RecommendationResponseType
+from app.services.dependencies import (
+    get_app_settings,
+    get_conversational_provider,
+    get_series_provider,
+)
+from app.services.ports import ConversationalProvider, DiscoverCriteria, SeriesProvider
 
 router = APIRouter(prefix="/api")
 
 
-@router.post("/recommendations", status_code=501)
-async def validate_recommendation_request(
+def validate_recommendation_request(
     recommendation_request: RecommendationRequest,
     clock: Clock = Depends(get_clock),
-) -> JSONResponse:
-    """Validate a request and defer implementation to T14."""
+) -> RecommendationRequest:
+    """Reject explicit years outside the supported range before provider calls."""
     preferences = recommendation_request.preferences
     minimum_year, maximum_year = allowed_year_range(clock.today())
     selected_years = (
@@ -31,28 +44,138 @@ async def validate_recommendation_request(
             if year is not None
         ]
     )
-
     if any(year < minimum_year or year > maximum_year for year in selected_years):
-        response = ErrorResponse(
-            error=ErrorDetail(
-                code="VALIDATION_ERROR",
-                message=(
-                    f"El año debe estar entre {minimum_year} y {maximum_year}"
-                ),
-            )
-        )
-        return JSONResponse(
+        raise HTTPException(
             status_code=422,
-            content=response.model_dump(by_alias=True),
+            detail={
+                "code": "YEAR_RANGE",
+                "minimum": minimum_year,
+                "maximum": maximum_year,
+            },
+        )
+    return recommendation_request
+
+
+@router.post(
+    "/recommendations",
+    response_model=RecommendationResponse,
+)
+async def generate_recommendations(
+    recommendation_request: Annotated[
+        RecommendationRequest,
+        Depends(validate_recommendation_request),
+    ],
+    series_provider: Annotated[
+        SeriesProvider,
+        Depends(get_series_provider),
+    ],
+    conversational_provider: Annotated[
+        ConversationalProvider,
+        Depends(get_conversational_provider),
+    ],
+    clock: Clock = Depends(get_clock),
+    settings: Settings = Depends(get_app_settings),
+) -> RecommendationResponse:
+    """Interpret a request, find verified candidates, and explain matches."""
+    minimum_year, maximum_year = allowed_year_range(clock.today())
+    interpretation = await conversational_provider.interpret(
+        recommendation_request.message,
+        recommendation_request.context or [],
+        recommendation_request.preferences,
+        await series_provider.list_genres(),
+        minimum_year,
+        maximum_year,
+    )
+
+    if interpretation.intent == "out_of_scope":
+        return _empty_response(
+            "out_of_scope",
+            "Miralune recomienda series de televisión estrenadas desde 2017.",
+            interpretation,
+        )
+    if interpretation.intent == "clarify":
+        return _empty_response(
+            "clarification",
+            interpretation.clarification_question
+            or "¿Qué tipo de serie te gustaría ver?",
+            interpretation,
         )
 
-    response = ErrorResponse(
-        error=ErrorDetail(
-            code="NOT_IMPLEMENTED",
-            message="La generación de recomendaciones aún no está disponible.",
+    date_from, date_to = build_date_window(
+        interpretation.preferences.min_year,
+        interpretation.preferences.max_year,
+        clock.today(),
+        settings.exclude_future_releases,
+    )
+    discovery = await series_provider.discover(
+        DiscoverCriteria(
+            genres=tuple(interpretation.preferences.genres),
+            excluded_genres=tuple(interpretation.preferences.excluded_genres),
+            themes=tuple(interpretation.themes),
+            date_from=date_from,
+            date_to=date_to,
         )
     )
-    return JSONResponse(
-        status_code=501,
-        content=response.model_dump(by_alias=True),
+    candidates = list(discovery.series)
+    for title in interpretation.similar_to:
+        candidates.extend(await series_provider.search_title(title))
+
+    reference_titles = {normalize_text(title) for title in interpretation.similar_to}
+    candidates = [
+        series
+        for series in candidates
+        if normalize_text(series.title) not in reference_titles
+        and normalize_text(series.original_title or "") not in reference_titles
+    ]
+    ranked_candidates = select_recommendations(
+        candidates,
+        interpretation.preferences,
+        clock.today(),
+        settings.exclude_future_releases,
+        RECOMMENDATIONS_MAX_ITEMS,
+        themes=tuple(interpretation.themes),
+    )
+    if not ranked_candidates:
+        return _empty_response(
+            "no_results",
+            "No encontré coincidencias verificadas. Puedes ajustar tu consulta.",
+            interpretation,
+        )
+
+    narrative = await conversational_provider.write(
+        interpretation.preferences,
+        ranked_candidates,
+        RECOMMENDATIONS_MAX_ITEMS,
+    )
+    series_by_id = {item.series.id: item.series for item in ranked_candidates}
+    recommendations = [
+        Recommendation(series=series_by_id[item.id], reason=item.reason)
+        for item in narrative.recommendations
+        if item.id in series_by_id
+    ]
+    if not recommendations:
+        return _empty_response(
+            "no_results",
+            narrative.message
+            or "No encontré coincidencias verificadas. Puedes ajustar tu consulta.",
+            interpretation,
+        )
+    return RecommendationResponse(
+        type="recommendations",
+        message=narrative.message,
+        preferences=interpretation.preferences,
+        recommendations=recommendations,
+    )
+
+
+def _empty_response(
+    response_type: RecommendationResponseType,
+    message: str,
+    interpretation: Interpretation,
+) -> RecommendationResponse:
+    return RecommendationResponse(
+        type=response_type,
+        message=message,
+        preferences=interpretation.preferences,
+        recommendations=[],
     )

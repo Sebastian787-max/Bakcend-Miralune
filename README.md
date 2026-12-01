@@ -1,9 +1,9 @@
 # Miralune backend
 
-> Nota de documentación: `docs/CONSTITUTION.md`, `docs/PROJECT_SPEC.md`,
-> `docs/PLAN.md`, `docs/TASKS.md` y `docs/api-contract.md` son copias de
-> referencia. La fuente de verdad se mantiene en el repositorio frontend de
-> Miralune, en sus archivos raíz homónimos y en `docs/api-contract.md`.
+> **Documentos de referencia:** los archivos de `docs/` son copias del
+> repositorio frontend `../MIRALUNE`. La fuente de verdad se mantiene en ese
+> repositorio, en los archivos raíz homónimos y en `docs/api-contract.md`.
+> `docs/PROJECT_SPEC.md` corresponde a la copia de `PROJECT_SPEC .md`.
 
 ## Requisitos
 

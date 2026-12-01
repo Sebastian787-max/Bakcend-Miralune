@@ -19,3 +19,10 @@ def test_settings_parse_comma_separated_origins() -> None:
         "http://localhost:5173",
         "https://miralune.example",
     ]
+
+
+def test_default_origins_allow_the_fallback_vite_port() -> None:
+    settings = Settings(_env_file=None)
+
+    assert "http://localhost:5174" in settings.allowed_origins
+    assert "http://127.0.0.1:5174" in settings.allowed_origins

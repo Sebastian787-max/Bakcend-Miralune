@@ -1,7 +1,6 @@
 # Contrato de API de Miralune
 
-Este documento define los intercambios previstos para el frontend. Los
-endpoints todavía no implementan lógica de negocio durante T07.
+Este documento define los intercambios del frontend y el backend.
 
 ## Convenciones
 
@@ -15,10 +14,16 @@ endpoints todavía no implementan lógica de negocio durante T07.
   contexto, descripción de máximo 300 caracteres, máximo 10 géneros y máximo
   8 recomendaciones. Estos valores están centralizados en `schemas/limits.py`
   y permanecen sujetos a aprobación.
-- `minYear` y `maxYear` solo se validan entre sí en los esquemas. El rango contra
-  el año actual se validará después con el reloj inyectable.
+- `minYear` y `maxYear` se validan entre sí y contra el rango permitido
+  (2017 hasta el año actual) usando el reloj inyectable.
+- `CORS_ORIGINS` permite los orígenes locales en los puertos 5173 y 5174.
 
 ## `POST /api/recommendations`
+
+Interpreta la solicitud con Claude, busca candidatos verificados en TMDB,
+aplica filtros de fecha y preferencias y devuelve explicaciones basadas solo
+en esos candidatos. Las referencias en `similarTo` se buscan por título y no
+se incluyen como recomendación.
 
 ### Request
 
@@ -126,6 +131,56 @@ endpoints todavía no implementan lógica de negocio durante T07.
 }
 ```
 
+## `GET /api/genres`
+
+### Response
+
+```json
+{
+  "genres": [
+    { "id": 18, "name": "Drama" },
+    { "id": 9648, "name": "Misterio" }
+  ]
+}
+```
+
+Los identificadores corresponden al proveedor y se usan en `genreId`.
+
+## `GET /api/series/search`
+
+### Query
+
+- `q`: texto de búsqueda obligatorio, entre 1 y 100 caracteres.
+- `limit`: máximo de resultados entre 1 y 20 (por defecto 8).
+
+### Response
+
+```json
+{
+  "results": []
+}
+```
+
+Solo se devuelven series verificadas estrenadas desde 2017 y no futuras.
+
+## `GET /api/series/popular`
+
+### Query
+
+- `genreId`: identificador opcional devuelto por `GET /api/genres`.
+- `limit`: máximo de resultados entre 1 y 20 (por defecto 20).
+
+### Response
+
+```json
+{
+  "results": []
+}
+```
+
+Los resultados se ordenan por popularidad del proveedor y respetan el rango de
+estreno permitido.
+
 ## `GET /api/series/{source}/{id}`
 
 ### Response
@@ -173,3 +228,7 @@ Todas las operaciones usarán el mismo sobre:
 
 Los mensajes deben ser comprensibles y nunca incluir trazas, credenciales ni
 detalles internos de proveedores.
+
+Las rutas de catálogo y recomendaciones están implementadas. El endpoint de
+recomendaciones requiere credenciales configuradas para Claude y TMDB; si un
+proveedor falla, devuelve un error seguro sin exponer detalles internos.

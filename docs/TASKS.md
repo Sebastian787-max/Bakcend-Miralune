@@ -134,7 +134,7 @@ Organizar la construcción de Miralune conforme a PLAN.md y PROJECT_SPEC.md, amb
 
 - **Objetivo:** Configurar Python y servidor aprobado.
 - **Requisitos relacionados:** RF-04, RNF-03, RNF-05.
-- **Archivos afectados:** `backend/app/main.py`, `backend/requirements.txt`, `backend/.env.example`.
+- **Archivos afectados:** `../Bakcend-Miralune/app/main.py`, `../Bakcend-Miralune/requirements.txt`, `../Bakcend-Miralune/.env.example`.
 - **Dependencias:** T04.
 - **Responsable:** Por asignar (equipo).
 - **Estado:** Pendiente.
@@ -154,7 +154,7 @@ Organizar la construcción de Miralune conforme a PLAN.md y PROJECT_SPEC.md, amb
 
 - **Objetivo:** Definir entradas y salidas REST/JSON.
 - **Requisitos relacionados:** RF-02, RF-03, RF-04, RF-08.
-- **Archivos afectados:** `backend/app/schemas/`, `docs/`.
+- **Archivos afectados:** `../Bakcend-Miralune/app/schemas/`, `docs/`.
 - **Dependencias:** T06.
 - **Responsable:** Por asignar (equipo).
 - **Estado:** Pendiente.
@@ -172,7 +172,7 @@ Organizar la construcción de Miralune conforme a PLAN.md y PROJECT_SPEC.md, amb
 
 - **Objetivo:** Rechazar entradas inválidas.
 - **Requisitos relacionados:** RF-04, RNF-03.
-- **Archivos afectados:** `backend/app/schemas/`, `backend/app/api/`, `backend/tests/`.
+- **Archivos afectados:** `../Bakcend-Miralune/app/schemas/`, `../Bakcend-Miralune/app/api/`, `../Bakcend-Miralune/tests/`.
 - **Dependencias:** T07.
 - **Responsable:** Por asignar (equipo).
 - **Estado:** Pendiente.
@@ -190,7 +190,7 @@ Organizar la construcción de Miralune conforme a PLAN.md y PROJECT_SPEC.md, amb
 
 - **Objetivo:** Consultar metadatos reales.
 - **Requisitos relacionados:** RF-05, RNF-11.
-- **Archivos afectados:** `backend/app/integrations/`, `backend/tests/`.
+- **Archivos afectados:** `../Bakcend-Miralune/app/integrations/`, `../Bakcend-Miralune/tests/`.
 - **Dependencias:** T08.
 - **Responsable:** Por asignar (equipo).
 - **Estado:** Pendiente.
@@ -208,7 +208,7 @@ Organizar la construcción de Miralune conforme a PLAN.md y PROJECT_SPEC.md, amb
 
 - **Objetivo:** Restringir series al rango permitido.
 - **Requisitos relacionados:** RF-07, RNF-11.
-- **Archivos afectados:** `backend/app/recommendations/`, `backend/tests/`.
+- **Archivos afectados:** `../Bakcend-Miralune/app/recommendations/`, `../Bakcend-Miralune/tests/`.
 - **Dependencias:** T09.
 - **Responsable:** Por asignar (equipo).
 - **Estado:** Pendiente.
@@ -226,7 +226,7 @@ Organizar la construcción de Miralune conforme a PLAN.md y PROJECT_SPEC.md, amb
 
 - **Objetivo:** Generar recomendaciones fundamentadas.
 - **Requisitos relacionados:** RF-06, RF-07, RNF-11.
-- **Archivos afectados:** `backend/app/recommendations/`, `backend/tests/`.
+- **Archivos afectados:** `../Bakcend-Miralune/app/recommendations/`, `../Bakcend-Miralune/tests/`.
 - **Dependencias:** T10.
 - **Responsable:** Por asignar (equipo).
 - **Estado:** Pendiente.
@@ -244,7 +244,7 @@ Organizar la construcción de Miralune conforme a PLAN.md y PROJECT_SPEC.md, amb
 
 - **Objetivo:** Interpretar preferencias en lenguaje natural.
 - **Requisitos relacionados:** RF-03, RF-12, RNF-09.
-- **Archivos afectados:** `backend/app/integrations/`, `backend/app/services/`, `backend/tests/`.
+- **Archivos afectados:** `../Bakcend-Miralune/app/integrations/`, `../Bakcend-Miralune/app/services/`, `../Bakcend-Miralune/tests/`.
 - **Dependencias:** T11.
 - **Responsable:** Por asignar (equipo).
 - **Estado:** Pendiente.
@@ -262,7 +262,7 @@ Organizar la construcción de Miralune conforme a PLAN.md y PROJECT_SPEC.md, amb
 
 - **Objetivo:** Actualizar criterios con nuevos mensajes.
 - **Requisitos relacionados:** RF-12, RF-02.
-- **Archivos afectados:** `backend/app/services/`, `backend/tests/`.
+- **Archivos afectados:** `../Bakcend-Miralune/app/services/`, `../Bakcend-Miralune/tests/`.
 - **Dependencias:** T12.
 - **Responsable:** Por asignar (equipo).
 - **Estado:** Pendiente.
@@ -280,7 +280,7 @@ Organizar la construcción de Miralune conforme a PLAN.md y PROJECT_SPEC.md, amb
 
 - **Objetivo:** Conectar contratos y servicios.
 - **Requisitos relacionados:** RF-04, RF-06, RF-09.
-- **Archivos afectados:** `backend/app/api/`, `backend/app/services/`.
+- **Archivos afectados:** `../Bakcend-Miralune/app/api/`, `../Bakcend-Miralune/app/services/`.
 - **Dependencias:** T13.
 - **Responsable:** Por asignar (equipo).
 - **Estado:** Pendiente.
@@ -298,7 +298,7 @@ Organizar la construcción de Miralune conforme a PLAN.md y PROJECT_SPEC.md, amb
 
 - **Objetivo:** Gestionar errores y tiempos de espera.
 - **Requisitos relacionados:** RF-13, RNF-02, RNF-10.
-- **Archivos afectados:** `backend/app/core/`, `backend/app/integrations/`, `backend/tests/`.
+- **Archivos afectados:** `../Bakcend-Miralune/app/core/`, `../Bakcend-Miralune/app/integrations/`, `../Bakcend-Miralune/tests/`.
 - **Dependencias:** T14.
 - **Responsable:** Por asignar (equipo).
 - **Estado:** Pendiente.
@@ -518,7 +518,7 @@ Organizar la construcción de Miralune conforme a PLAN.md y PROJECT_SPEC.md, amb
 
 - **Objetivo:** Comprobar protección de datos y credenciales.
 - **Requisitos relacionados:** RNF-03, RNF-09.
-- **Archivos afectados:** `backend/app/core/`, `frontend/`, `backend/tests/`.
+- **Archivos afectados:** `../Bakcend-Miralune/app/core/`, `frontend/`, `../Bakcend-Miralune/tests/`.
 - **Dependencias:** T26.
 - **Responsable:** Por asignar (equipo).
 - **Estado:** Pendiente.
@@ -536,7 +536,7 @@ Organizar la construcción de Miralune conforme a PLAN.md y PROJECT_SPEC.md, amb
 
 - **Objetivo:** Consolidar pruebas automatizadas.
 - **Requisitos relacionados:** RNF-12, RF-02 a RF-13.
-- **Archivos afectados:** `backend/tests/`, `frontend/src/tests/`, `docs/`.
+- **Archivos afectados:** `../Bakcend-Miralune/tests/`, `frontend/src/tests/`, `docs/`.
 - **Dependencias:** T27.
 - **Responsable:** Por asignar (equipo).
 - **Estado:** Pendiente.
@@ -572,7 +572,7 @@ Organizar la construcción de Miralune conforme a PLAN.md y PROJECT_SPEC.md, amb
 
 - **Objetivo:** Validar la totalidad del alcance.
 - **Requisitos relacionados:** RF-01 a RF-13, RNF-01 a RNF-12.
-- **Archivos afectados:** `docs/`, `backend/tests/`, `frontend/src/tests/`.
+- **Archivos afectados:** `docs/`, `../Bakcend-Miralune/tests/`, `frontend/src/tests/`.
 - **Dependencias:** T29.
 - **Responsable:** Por asignar (equipo).
 - **Estado:** Pendiente.

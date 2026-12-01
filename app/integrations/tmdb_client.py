@@ -14,7 +14,7 @@ from app.core.errors import (
     SeriesNotFound,
 )
 from app.core.settings import Settings
-from app.schemas import Series
+from app.schemas import Genre, Series
 from app.services.ports import DiscoverCriteria, DiscoverResult, KeywordMatch
 
 
@@ -94,6 +94,13 @@ class TmdbClient:
     async def list_genres(self) -> list[str]:
         genres = await self._load_genres()
         return list(genres.values())
+
+    async def list_genre_options(self) -> list[Genre]:
+        genres = await self._load_genres()
+        return [
+            Genre(id=genre_id, name=name)
+            for genre_id, name in genres.items()
+        ]
 
     async def _request_json(
         self,

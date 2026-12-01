@@ -1,10 +1,9 @@
 # Miralune backend
 
 > **Documentos de referencia:** los archivos de `docs/` son copias del
-> repositorio `../MIRALUNE`. La fuente de verdad sigue siendo `MIRALUNE/`:
-> `docs/api-contract.md`, `docs/CONSTITUTION.md`, `docs/PLAN.md`,
-> `docs/PROJECT_SPEC.md` (copia de `PROJECT_SPEC .md`) y
-> `docs/TASKS.md` (copia de `TASKS .md`).
+> repositorio frontend `../MIRALUNE`. La fuente de verdad se mantiene en ese
+> repositorio, en los archivos raíz homónimos y en `docs/api-contract.md`.
+> `docs/PROJECT_SPEC.md` corresponde a la copia de `PROJECT_SPEC .md`.
 
 ## Requisitos
 
@@ -27,6 +26,9 @@ No se deben guardar claves reales en `.env.example`.
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
+
+El servidor queda disponible en `http://127.0.0.1:8000` y admite el
+frontend local de Vite en los orígenes configurados mediante `CORS_ORIGINS`.
 
 La aplicación genera su documentación OpenAPI en:
 

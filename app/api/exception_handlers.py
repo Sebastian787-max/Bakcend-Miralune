@@ -3,8 +3,25 @@
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.core.errors import (
+    InvalidProviderResponse,
+    ProviderError,
+    ProviderTimeout,
+    ProviderUnavailable,
+    RateLimited,
+    SeriesNotFound,
+)
 from app.schemas import ErrorDetail, ErrorResponse
+
+PROVIDER_ERROR_RESPONSES: dict[type[ProviderError], tuple[int, str]] = {
+    SeriesNotFound: (404, "SERIES_NOT_FOUND"),
+    RateLimited: (429, "RATE_LIMITED"),
+    ProviderTimeout: (504, "PROVIDER_TIMEOUT"),
+    InvalidProviderResponse: (502, "INVALID_PROVIDER_RESPONSE"),
+    ProviderUnavailable: (503, "PROVIDER_UNAVAILABLE"),
+}
 
 
 async def request_validation_exception_handler(
@@ -24,5 +41,49 @@ async def request_validation_exception_handler(
     )
     return JSONResponse(
         status_code=422,
+        content=response.model_dump(by_alias=True),
+    )
+
+
+async def provider_exception_handler(
+    request: Request,
+    exception: ProviderError,
+) -> JSONResponse:
+    """Translate provider failures into the documented safe error envelope."""
+    del request
+    status_code, code = PROVIDER_ERROR_RESPONSES.get(
+        type(exception),
+        (503, "PROVIDER_UNAVAILABLE"),
+    )
+    response = ErrorResponse(
+        error=ErrorDetail(code=code, message=exception.user_message),
+    )
+    return JSONResponse(
+        status_code=status_code,
+        content=response.model_dump(by_alias=True),
+    )
+
+
+async def http_exception_handler(
+    request: Request,
+    exception: StarletteHTTPException,
+) -> JSONResponse:
+    """Keep framework HTTP failures in the API's error envelope."""
+    del request
+    if exception.status_code == 422:
+        code = "VALIDATION_ERROR"
+        message = (
+            "La solicitud contiene datos inválidos. "
+            "Revisa los campos enviados."
+        )
+    elif exception.status_code == 404:
+        code = "SERIES_NOT_FOUND"
+        message = "No se encontró la serie solicitada."
+    else:
+        code = "INTERNAL_ERROR"
+        message = "No se pudo completar la solicitud."
+    response = ErrorResponse(error=ErrorDetail(code=code, message=message))
+    return JSONResponse(
+        status_code=exception.status_code,
         content=response.model_dump(by_alias=True),
     )

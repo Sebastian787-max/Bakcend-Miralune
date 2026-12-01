@@ -1,7 +1,6 @@
 # Contrato de API de Miralune
 
-Este documento define los intercambios previstos para el frontend. Los
-endpoints todavía no implementan lógica de negocio durante T07.
+Este documento define los intercambios del frontend y el backend.
 
 ## Convenciones
 
@@ -126,6 +125,56 @@ endpoints todavía no implementan lógica de negocio durante T07.
 }
 ```
 
+## `GET /api/genres`
+
+### Response
+
+```json
+{
+  "genres": [
+    { "id": 18, "name": "Drama" },
+    { "id": 9648, "name": "Misterio" }
+  ]
+}
+```
+
+Los identificadores corresponden al proveedor y se usan en `genreId`.
+
+## `GET /api/series/search`
+
+### Query
+
+- `q`: texto de búsqueda obligatorio, entre 1 y 100 caracteres.
+- `limit`: máximo de resultados entre 1 y 20 (por defecto 8).
+
+### Response
+
+```json
+{
+  "results": []
+}
+```
+
+Solo se devuelven series verificadas estrenadas desde 2017 y no futuras.
+
+## `GET /api/series/popular`
+
+### Query
+
+- `genreId`: identificador opcional devuelto por `GET /api/genres`.
+- `limit`: máximo de resultados entre 1 y 20 (por defecto 20).
+
+### Response
+
+```json
+{
+  "results": []
+}
+```
+
+Los resultados se ordenan por popularidad del proveedor y respetan el rango de
+estreno permitido.
+
 ## `GET /api/series/{source}/{id}`
 
 ### Response
@@ -173,3 +222,7 @@ Todas las operaciones usarán el mismo sobre:
 
 Los mensajes deben ser comprensibles y nunca incluir trazas, credenciales ni
 detalles internos de proveedores.
+
+Las rutas de catálogo están implementadas. `POST /api/recommendations` conserva
+la validación del contrato, pero la generación conversacional sigue pendiente
+de T14 y responde `501 NOT_IMPLEMENTED`.

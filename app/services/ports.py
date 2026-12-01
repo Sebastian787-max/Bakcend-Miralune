@@ -5,7 +5,14 @@ from datetime import date
 from typing import Protocol
 
 from app.recommendations.ranking import RankedSeries
-from app.schemas import Interpretation, Message, Narrative, Preferences, Series
+from app.schemas import (
+    Genre,
+    Interpretation,
+    Message,
+    Narrative,
+    Preferences,
+    Series,
+)
 
 
 @dataclass(frozen=True)
@@ -49,6 +56,8 @@ class SeriesProvider(Protocol):
     async def get_detail(self, series_id: str) -> Series | None: ...
 
     async def list_genres(self) -> list[str]: ...
+
+    async def list_genre_options(self) -> list[Genre]: ...
 
 
 class ConversationalProvider(Protocol):

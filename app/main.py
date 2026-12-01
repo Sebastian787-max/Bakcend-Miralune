@@ -1,10 +1,17 @@
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.exception_handlers import request_validation_exception_handler
+from app.api.recommendations import router as recommendations_router
+from app.core.clock import Clock, get_clock
 from app.core.settings import Settings, get_settings
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    clock: Clock | None = None,
+) -> FastAPI:
     application_settings = settings or get_settings()
     application = FastAPI(title=application_settings.app_name)
     application.add_middleware(
@@ -14,6 +21,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
     )
+    application.add_exception_handler(
+        RequestValidationError,
+        request_validation_exception_handler,
+    )
+    application.include_router(recommendations_router)
+    if clock is not None:
+        application.dependency_overrides[get_clock] = lambda: clock
     return application
 
 

@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +14,9 @@ class Settings(BaseSettings):
     app_name: str = "Miralune API"
     environment: str = "development"
     cors_origins: str = "http://localhost:5173"
+    tmdb_read_token: SecretStr | None = None
+    tmdb_timeout_seconds: float = Field(default=10.0, gt=0)
+    tmdb_vote_count_gte: int = Field(default=10, ge=0)
 
     @property
     def allowed_origins(self) -> list[str]:

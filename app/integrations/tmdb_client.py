@@ -1,0 +1,354 @@
+"""Asynchronous TMDB adapter implementing the series provider port."""
+
+from datetime import date
+from typing import Any
+from urllib.parse import urljoin
+
+import httpx
+
+from app.core.errors import (
+    InvalidProviderResponse,
+    ProviderTimeout,
+    ProviderUnavailable,
+    RateLimited,
+    SeriesNotFound,
+)
+from app.core.settings import Settings
+from app.schemas import Series
+from app.services.ports import DiscoverCriteria
+
+
+class TmdbClient:
+    """Translate TMDB responses into Miralune series contracts."""
+
+    BASE_URL = "https://api.themoviedb.org/3/"
+    SOURCE_URL = "https://www.themoviedb.org/tv/"
+
+    def __init__(
+        self,
+        http_client: httpx.AsyncClient,
+        settings: Settings,
+    ) -> None:
+        self._http_client = http_client
+        self._settings = settings
+        self._genre_names_by_id: dict[int, str] | None = None
+        self._genre_ids_by_name: dict[str, int] | None = None
+        self._image_base_url: str | None = None
+        self._image_base_loaded = False
+        self._keyword_ids: dict[str, int] = {}
+
+    async def discover(self, criteria: DiscoverCriteria) -> list[Series]:
+        params: dict[str, str | int | float] = {
+            "language": "es-ES",
+            "sort_by": "popularity.desc",
+            "page": criteria.page,
+            "vote_count.gte": self._settings.tmdb_vote_count_gte,
+        }
+        if criteria.date_from is not None:
+            params["first_air_date.gte"] = criteria.date_from.isoformat()
+        if criteria.date_to is not None:
+            params["first_air_date.lte"] = criteria.date_to.isoformat()
+
+        included_genres = await self._resolve_genre_names(criteria.genres)
+        excluded_genres = await self._resolve_genre_names(
+            criteria.excluded_genres
+        )
+        keyword_ids = await self._resolve_keywords(criteria.themes)
+
+        if included_genres:
+            params["with_genres"] = ",".join(str(item) for item in included_genres)
+        if excluded_genres:
+            params["without_genres"] = ",".join(
+                str(item) for item in excluded_genres
+            )
+        if keyword_ids:
+            params["with_keywords"] = ",".join(str(item) for item in keyword_ids)
+
+        payload = await self._request_json("/discover/tv", params=params)
+        return await self._normalize_results(payload)
+
+    async def search_title(self, title: str) -> list[Series]:
+        payload = await self._request_json(
+            "/search/tv",
+            params={"query": title, "language": "es-ES"},
+        )
+        return await self._normalize_results(payload)
+
+    async def get_detail(self, series_id: str) -> Series | None:
+        payload = await self._request_json(
+            f"/tv/{series_id}",
+            params={"language": "es-ES"},
+            is_detail=True,
+        )
+        return await self._normalize_series(payload, detail=True)
+
+    async def list_genres(self) -> list[str]:
+        genres = await self._load_genres()
+        return list(genres.values())
+
+    async def _request_json(
+        self,
+        path: str,
+        *,
+        params: dict[str, str | int | float] | None = None,
+        is_detail: bool = False,
+    ) -> Any:
+        token = self._settings.tmdb_read_token
+        if token is None:
+            raise ProviderUnavailable()
+
+        url = urljoin(self.BASE_URL, path.removeprefix("/"))
+        try:
+            response = await self._http_client.get(
+                url,
+                headers={"Authorization": f"Bearer {token.get_secret_value()}"},
+                params=params,
+                timeout=self._settings.tmdb_timeout_seconds,
+            )
+        except httpx.TimeoutException:
+            raise ProviderTimeout() from None
+        except httpx.RequestError:
+            raise ProviderUnavailable() from None
+
+        if response.status_code == 429:
+            raise RateLimited()
+        if response.status_code == 404 and is_detail:
+            raise SeriesNotFound()
+        if response.status_code in {401, 403} or response.status_code >= 500:
+            raise ProviderUnavailable()
+        if not response.is_success:
+            raise InvalidProviderResponse()
+
+        try:
+            return response.json()
+        except ValueError:
+            raise InvalidProviderResponse() from None
+
+    async def _load_genres(self) -> dict[int, str]:
+        if self._genre_names_by_id is not None:
+            return self._genre_names_by_id
+
+        payload = await self._request_json(
+            "/genre/tv/list",
+            params={"language": "es-ES"},
+        )
+        genres = payload.get("genres") if isinstance(payload, dict) else None
+        if not isinstance(genres, list):
+            raise InvalidProviderResponse()
+
+        names_by_id: dict[int, str] = {}
+        ids_by_name: dict[str, int] = {}
+        for genre in genres:
+            if not isinstance(genre, dict):
+                raise InvalidProviderResponse()
+            genre_id = genre.get("id")
+            name = genre.get("name")
+            if (
+                isinstance(genre_id, int)
+                and isinstance(name, str)
+                and name.strip()
+            ):
+                cleaned_name = name.strip()
+                names_by_id[genre_id] = cleaned_name
+                ids_by_name[self._normalize_name(cleaned_name)] = genre_id
+
+        if not names_by_id:
+            raise InvalidProviderResponse()
+
+        self._genre_names_by_id = names_by_id
+        self._genre_ids_by_name = ids_by_name
+        return names_by_id
+
+    async def _resolve_genre_names(self, names: tuple[str, ...]) -> list[int]:
+        if not names:
+            return []
+        await self._load_genres()
+        if self._genre_ids_by_name is None:
+            raise InvalidProviderResponse()
+        return [
+            genre_id
+            for name in names
+            if (genre_id := self._genre_ids_by_name.get(self._normalize_name(name)))
+            is not None
+        ]
+
+    async def _resolve_keywords(self, themes: tuple[str, ...]) -> list[int]:
+        keyword_ids: list[int] = []
+        for theme in themes:
+            cache_key = self._normalize_name(theme)
+            if cache_key in self._keyword_ids:
+                keyword_ids.append(self._keyword_ids[cache_key])
+                continue
+
+            payload = await self._request_json(
+                "/search/keyword",
+                params={"query": theme},
+            )
+            results = (
+                payload.get("results") if isinstance(payload, dict) else None
+            )
+            if not isinstance(results, list):
+                raise InvalidProviderResponse()
+
+            selected_id: int | None = None
+            for result in results:
+                if not isinstance(result, dict):
+                    raise InvalidProviderResponse()
+                keyword_id = result.get("id")
+                keyword_name = result.get("name")
+                if (
+                    isinstance(keyword_id, int)
+                    and isinstance(keyword_name, str)
+                    and self._normalize_name(keyword_name) == cache_key
+                ):
+                    selected_id = keyword_id
+                    break
+            if selected_id is None and results:
+                first = results[0]
+                if isinstance(first, dict) and isinstance(first.get("id"), int):
+                    selected_id = first["id"]
+            if selected_id is not None:
+                self._keyword_ids[cache_key] = selected_id
+                keyword_ids.append(selected_id)
+        return keyword_ids
+
+    async def _normalize_results(self, payload: Any) -> list[Series]:
+        if not isinstance(payload, dict) or not isinstance(
+            payload.get("results"), list
+        ):
+            raise InvalidProviderResponse()
+
+        series: list[Series] = []
+        for item in payload["results"]:
+            if not isinstance(item, dict):
+                raise InvalidProviderResponse()
+            normalized = await self._normalize_series(item)
+            if normalized is not None:
+                series.append(normalized)
+        return series
+
+    async def _normalize_series(
+        self,
+        payload: Any,
+        *,
+        detail: bool = False,
+    ) -> Series | None:
+        if not isinstance(payload, dict):
+            raise InvalidProviderResponse()
+
+        series_id = payload.get("id")
+        title = payload.get("name")
+        first_air_date_value = payload.get("first_air_date")
+        if (
+            not isinstance(series_id, int)
+            or not isinstance(title, str)
+            or not title.strip()
+            or not isinstance(first_air_date_value, str)
+            or not first_air_date_value.strip()
+        ):
+            return None
+
+        try:
+            first_air_date = date.fromisoformat(first_air_date_value)
+        except ValueError:
+            return None
+
+        if detail:
+            genres = self._extract_detail_genres(payload.get("genres"))
+        else:
+            genres = await self._extract_result_genres(payload.get("genre_ids"))
+
+        poster_path = payload.get("poster_path")
+        poster_url = None
+        if isinstance(poster_path, str) and poster_path.strip():
+            image_base_url = await self._load_image_base_url()
+            if image_base_url is not None:
+                poster_url = f"{image_base_url}w500{poster_path}"
+
+        synopsis = payload.get("overview")
+        if not isinstance(synopsis, str) or not synopsis.strip():
+            synopsis = None
+
+        vote_count = payload.get("vote_count")
+        vote_average = payload.get("vote_average")
+        rating = (
+            float(vote_average)
+            if isinstance(vote_count, int)
+            and vote_count > 0
+            and isinstance(vote_average, int | float)
+            else None
+        )
+
+        original_title = payload.get("original_name")
+        if not isinstance(original_title, str) or not original_title.strip():
+            original_title = None
+
+        normalized_id = str(series_id)
+        return Series(
+            id=normalized_id,
+            source="tmdb",
+            title=title.strip(),
+            original_title=original_title,
+            first_air_date=first_air_date,
+            genres=genres,
+            synopsis=synopsis,
+            poster_url=poster_url,
+            rating=rating,
+            source_url=f"{self.SOURCE_URL}{normalized_id}",
+        )
+
+    async def _extract_result_genres(self, genre_ids: Any) -> list[str]:
+        if genre_ids is None:
+            return []
+        if not isinstance(genre_ids, list) or any(
+            not isinstance(genre_id, int) for genre_id in genre_ids
+        ):
+            raise InvalidProviderResponse()
+        genre_names = await self._load_genres()
+        return [
+            genre_names[genre_id]
+            for genre_id in genre_ids
+            if genre_id in genre_names
+        ]
+
+    @staticmethod
+    def _extract_detail_genres(genres: Any) -> list[str]:
+        if not isinstance(genres, list):
+            raise InvalidProviderResponse()
+        names: list[str] = []
+        for genre in genres:
+            if not isinstance(genre, dict):
+                raise InvalidProviderResponse()
+            name = genre.get("name")
+            if isinstance(name, str) and name.strip():
+                names.append(name.strip())
+        return names
+
+    async def _load_image_base_url(self) -> str | None:
+        if self._image_base_loaded:
+            return self._image_base_url
+        self._image_base_loaded = True
+        try:
+            payload = await self._request_json("/configuration")
+        except (
+            InvalidProviderResponse,
+            ProviderTimeout,
+            ProviderUnavailable,
+            RateLimited,
+        ):
+            return None
+
+        if not isinstance(payload, dict):
+            return None
+        images = payload.get("images")
+        if not isinstance(images, dict):
+            return None
+        secure_base_url = images.get("secure_base_url")
+        if not isinstance(secure_base_url, str) or not secure_base_url.strip():
+            return None
+        self._image_base_url = secure_base_url.rstrip("/") + "/"
+        return self._image_base_url
+
+    @staticmethod
+    def _normalize_name(value: str) -> str:
+        return " ".join(value.strip().casefold().split())

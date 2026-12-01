@@ -15,7 +15,7 @@ from app.core.errors import (
 )
 from app.core.settings import Settings
 from app.schemas import Series
-from app.services.ports import DiscoverCriteria
+from app.services.ports import DiscoverCriteria, DiscoverResult, KeywordMatch
 
 
 class TmdbClient:
@@ -35,9 +35,9 @@ class TmdbClient:
         self._genre_ids_by_name: dict[str, int] | None = None
         self._image_base_url: str | None = None
         self._image_base_loaded = False
-        self._keyword_ids: dict[str, int] = {}
+        self._keyword_matches: dict[str, KeywordMatch] = {}
 
-    async def discover(self, criteria: DiscoverCriteria) -> list[Series]:
+    async def discover(self, criteria: DiscoverCriteria) -> DiscoverResult:
         params: dict[str, str | int | float] = {
             "language": "es-ES",
             "sort_by": "popularity.desc",
@@ -53,7 +53,9 @@ class TmdbClient:
         excluded_genres = await self._resolve_genre_names(
             criteria.excluded_genres
         )
-        keyword_ids = await self._resolve_keywords(criteria.themes)
+        keyword_matches, unresolved_themes = await self._resolve_keywords(
+            criteria.themes
+        )
 
         if included_genres:
             params["with_genres"] = ",".join(str(item) for item in included_genres)
@@ -61,11 +63,18 @@ class TmdbClient:
             params["without_genres"] = ",".join(
                 str(item) for item in excluded_genres
             )
-        if keyword_ids:
-            params["with_keywords"] = ",".join(str(item) for item in keyword_ids)
+        if keyword_matches:
+            params["with_keywords"] = "|".join(
+                str(match.keyword_id) for match in keyword_matches
+            )
 
         payload = await self._request_json("/discover/tv", params=params)
-        return await self._normalize_results(payload)
+        series = await self._normalize_results(payload)
+        return DiscoverResult(
+            series=series,
+            keyword_matches=keyword_matches,
+            unresolved_themes=unresolved_themes,
+        )
 
     async def search_title(self, title: str) -> list[Series]:
         payload = await self._request_json(
@@ -172,12 +181,16 @@ class TmdbClient:
             is not None
         ]
 
-    async def _resolve_keywords(self, themes: tuple[str, ...]) -> list[int]:
-        keyword_ids: list[int] = []
+    async def _resolve_keywords(
+        self,
+        themes: tuple[str, ...],
+    ) -> tuple[list[KeywordMatch], list[str]]:
+        matches: list[KeywordMatch] = []
+        unresolved: list[str] = []
         for theme in themes:
             cache_key = self._normalize_name(theme)
-            if cache_key in self._keyword_ids:
-                keyword_ids.append(self._keyword_ids[cache_key])
+            if cache_key in self._keyword_matches:
+                matches.append(self._keyword_matches[cache_key])
                 continue
 
             payload = await self._request_json(
@@ -191,6 +204,8 @@ class TmdbClient:
                 raise InvalidProviderResponse()
 
             selected_id: int | None = None
+            selected_name: str | None = None
+            exact = False
             for result in results:
                 if not isinstance(result, dict):
                     raise InvalidProviderResponse()
@@ -202,15 +217,29 @@ class TmdbClient:
                     and self._normalize_name(keyword_name) == cache_key
                 ):
                     selected_id = keyword_id
+                    selected_name = keyword_name
+                    exact = True
                     break
             if selected_id is None and results:
                 first = results[0]
-                if isinstance(first, dict) and isinstance(first.get("id"), int):
-                    selected_id = first["id"]
+                if isinstance(first, dict):
+                    first_id = first.get("id")
+                    first_name = first.get("name")
+                    if isinstance(first_id, int) and isinstance(first_name, str):
+                        selected_id = first_id
+                        selected_name = first_name
             if selected_id is not None:
-                self._keyword_ids[cache_key] = selected_id
-                keyword_ids.append(selected_id)
-        return keyword_ids
+                match = KeywordMatch(
+                    theme=theme,
+                    keyword_id=selected_id,
+                    keyword_name=selected_name or "",
+                    exact=exact,
+                )
+                self._keyword_matches[cache_key] = match
+                matches.append(match)
+            else:
+                unresolved.append(theme)
+        return matches, unresolved
 
     async def _normalize_results(self, payload: Any) -> list[Series]:
         if not isinstance(payload, dict) or not isinstance(

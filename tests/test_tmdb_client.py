@@ -1,5 +1,4 @@
 from datetime import date
-from os import environ
 
 import httpx
 import pytest
@@ -14,7 +13,7 @@ from app.core.errors import (
 )
 from app.core.settings import Settings
 from app.integrations.tmdb_client import TmdbClient
-from app.services.ports import DiscoverCriteria
+from app.services.ports import DiscoverCriteria, KeywordMatch
 
 TMDB_TOKEN = "private-test-token"
 
@@ -185,13 +184,13 @@ async def test_discover_resolves_genres_keywords_and_dates() -> None:
                 page=2,
             )
 
-            await client.discover(criteria)
+            result = await client.discover(criteria)
             await client.list_genres()
 
     query = discover_route.calls[0].request.url.params
     assert query["with_genres"] == "18"
     assert query["without_genres"] == "35"
-    assert query["with_keywords"] == "900,901"
+    assert query["with_keywords"] == "900|901"
     assert query["first_air_date.gte"] == "2017-01-01"
     assert query["first_air_date.lte"] == "2026-12-31"
     assert query["language"] == "es-ES"
@@ -201,6 +200,40 @@ async def test_discover_resolves_genres_keywords_and_dates() -> None:
     assert genre_route.call_count == 1
     assert keyword_one.call_count == 1
     assert keyword_two.call_count == 1
+    assert result.keyword_matches == [
+        KeywordMatch("viajes en el tiempo", 900, "viajes en el tiempo", True),
+        KeywordMatch("misterio", 901, "misterio", True),
+    ]
+    assert result.unresolved_themes == []
+    assert result.series == []
+
+
+@pytest.mark.asyncio
+async def test_discover_reports_fallback_and_unresolved_keywords() -> None:
+    async with httpx.AsyncClient() as http_client:
+        with respx.mock(base_url=TmdbClient.BASE_URL) as mocked:
+            mocked.get(
+                "/search/keyword",
+                params={"query": "heist adjacent"},
+            ).respond(json={"results": [{"id": 100, "name": "heist"}]})
+            mocked.get(
+                "/search/keyword",
+                params={"query": "zzzxqwv"},
+            ).respond(json={"results": []})
+            discover_route = mocked.get("/discover/tv").respond(
+                json={"results": []}
+            )
+
+            client = TmdbClient(http_client, tmdb_settings())
+            result = await client.discover(
+                DiscoverCriteria(themes=("heist adjacent", "zzzxqwv"))
+            )
+
+    assert discover_route.calls[0].request.url.params["with_keywords"] == "100"
+    assert result.keyword_matches == [
+        KeywordMatch("heist adjacent", 100, "heist", False)
+    ]
+    assert result.unresolved_themes == ["zzzxqwv"]
 
 
 @pytest.mark.asyncio
@@ -303,14 +336,14 @@ async def test_invalid_json_and_structure_are_rejected() -> None:
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_real_tmdb_configuration_is_available() -> None:
-    token = environ.get("TMDB_READ_TOKEN")
-    if not token:
+    settings = Settings()
+    if settings.tmdb_read_token is None:
         pytest.skip("TMDB_READ_TOKEN is not configured")
 
     async with httpx.AsyncClient() as http_client:
         client = TmdbClient(
             http_client,
-            Settings(tmdb_read_token=token),
+            settings,
         )
         genres = await client.list_genres()
 

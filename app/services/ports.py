@@ -19,10 +19,29 @@ class DiscoverCriteria:
     page: int = 1
 
 
+@dataclass(frozen=True)
+class KeywordMatch:
+    """Resolved TMDB keyword for a requested theme."""
+
+    theme: str
+    keyword_id: int
+    keyword_name: str
+    exact: bool
+
+
+@dataclass(frozen=True)
+class DiscoverResult:
+    """Series and keyword-resolution diagnostics from discovery."""
+
+    series: list[Series]
+    keyword_matches: list[KeywordMatch]
+    unresolved_themes: list[str]
+
+
 class SeriesProvider(Protocol):
     """Async operations for obtaining verified series metadata."""
 
-    async def discover(self, criteria: DiscoverCriteria) -> list[Series]: ...
+    async def discover(self, criteria: DiscoverCriteria) -> DiscoverResult: ...
 
     async def search_title(self, title: str) -> list[Series]: ...
 

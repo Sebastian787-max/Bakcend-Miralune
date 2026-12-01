@@ -14,7 +14,8 @@ class Settings(BaseSettings):
     app_name: str = "Miralune API"
     environment: str = "development"
     cors_origins: str = (
-        "http://localhost:5173,http://127.0.0.1:5173"
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:5174,http://127.0.0.1:5174"
     )
     tmdb_read_token: SecretStr | None = None
     tmdb_timeout_seconds: float = Field(default=10.0, gt=0)

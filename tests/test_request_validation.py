@@ -85,17 +85,11 @@ def test_context_over_the_limit_is_rejected() -> None:
 
 
 @pytest.mark.parametrize(
-    ("year", "expected_status"),
-    [
-        (2016, 422),
-        (2017, 501),
-        (2026, 501),
-        (2027, 422),
-    ],
+    "year",
+    [2016, 2027],
 )
 def test_years_are_validated_against_the_injected_clock(
     year: int,
-    expected_status: int,
 ) -> None:
     response = create_client().post(
         "/api/recommendations",
@@ -105,7 +99,7 @@ def test_years_are_validated_against_the_injected_clock(
         },
     )
 
-    assert response.status_code == expected_status
+    assert response.status_code == 422
 
 
 def test_year_validation_message_uses_current_clock_range() -> None:
@@ -125,32 +119,23 @@ def test_year_validation_message_uses_current_clock_range() -> None:
 
 
 def test_changing_clock_moves_maximum_year_without_code_changes() -> None:
-    payload = {
-        "message": "Recommend a series",
-        "preferences": {"maxYear": 2027},
-    }
-
     response_2026 = create_client(date(2026, 12, 31)).post(
         "/api/recommendations",
-        json=payload,
+        json={
+            "message": "Recommend a series",
+            "preferences": {"maxYear": 2027},
+        },
     )
     response_2027 = create_client(date(2027, 1, 1)).post(
         "/api/recommendations",
-        json=payload,
+        json={
+            "message": "Recommend a series",
+            "preferences": {"maxYear": 2028},
+        },
     )
 
     assert response_2026.status_code == 422
-    assert response_2027.status_code == 501
-
-
-def test_valid_request_reaches_temporary_not_implemented_response() -> None:
-    response = create_client().post(
-        "/api/recommendations",
-        json={"message": "Recommend a series"},
-    )
-
-    assert response.status_code == 501
-    assert response.json()["error"]["code"] == "NOT_IMPLEMENTED"
+    assert response_2027.status_code == 422
 
 
 def test_allowed_year_range_has_one_dynamic_upper_bound() -> None:

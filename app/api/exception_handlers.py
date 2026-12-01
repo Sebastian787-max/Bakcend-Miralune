@@ -34,8 +34,7 @@ async def request_validation_exception_handler(
         error=ErrorDetail(
             code="VALIDATION_ERROR",
             message=(
-                "La solicitud contiene datos inválidos. "
-                "Revisa los campos enviados."
+                "La solicitud contiene datos inválidos. Revisa los campos enviados."
             ),
         )
     )
@@ -72,10 +71,20 @@ async def http_exception_handler(
     del request
     if exception.status_code == 422:
         code = "VALIDATION_ERROR"
-        message = (
-            "La solicitud contiene datos inválidos. "
-            "Revisa los campos enviados."
-        )
+        detail = exception.detail
+        if (
+            isinstance(detail, dict)
+            and detail.get("code") == "YEAR_RANGE"
+            and isinstance(detail.get("minimum"), int)
+            and isinstance(detail.get("maximum"), int)
+        ):
+            message = (
+                f"El año debe estar entre {detail['minimum']} y {detail['maximum']}"
+            )
+        else:
+            message = (
+                "La solicitud contiene datos inválidos. Revisa los campos enviados."
+            )
     elif exception.status_code == 404:
         code = "SERIES_NOT_FOUND"
         message = "No se encontró la serie solicitada."

@@ -14,10 +14,16 @@ Este documento define los intercambios del frontend y el backend.
   contexto, descripción de máximo 300 caracteres, máximo 10 géneros y máximo
   8 recomendaciones. Estos valores están centralizados en `schemas/limits.py`
   y permanecen sujetos a aprobación.
-- `minYear` y `maxYear` solo se validan entre sí en los esquemas. El rango contra
-  el año actual se validará después con el reloj inyectable.
+- `minYear` y `maxYear` se validan entre sí y contra el rango permitido
+  (2017 hasta el año actual) usando el reloj inyectable.
+- `CORS_ORIGINS` permite los orígenes locales en los puertos 5173 y 5174.
 
 ## `POST /api/recommendations`
+
+Interpreta la solicitud con Claude, busca candidatos verificados en TMDB,
+aplica filtros de fecha y preferencias y devuelve explicaciones basadas solo
+en esos candidatos. Las referencias en `similarTo` se buscan por título y no
+se incluyen como recomendación.
 
 ### Request
 
@@ -223,6 +229,6 @@ Todas las operaciones usarán el mismo sobre:
 Los mensajes deben ser comprensibles y nunca incluir trazas, credenciales ni
 detalles internos de proveedores.
 
-Las rutas de catálogo están implementadas. `POST /api/recommendations` conserva
-la validación del contrato, pero la generación conversacional sigue pendiente
-de T14 y responde `501 NOT_IMPLEMENTED`.
+Las rutas de catálogo y recomendaciones están implementadas. El endpoint de
+recomendaciones requiere credenciales configuradas para Claude y TMDB; si un
+proveedor falla, devuelve un error seguro sin exponer detalles internos.

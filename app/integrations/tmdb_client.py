@@ -1,5 +1,6 @@
 """Asynchronous TMDB adapter implementing the series provider port."""
 
+import unicodedata
 from datetime import date
 from typing import Any
 from urllib.parse import urljoin
@@ -14,7 +15,13 @@ from app.core.errors import (
     SeriesNotFound,
 )
 from app.core.settings import Settings
-from app.schemas import Genre, Series
+from app.schemas import (
+    Genre,
+    Series,
+    WatchProvider,
+    WatchProviders,
+    WatchRegion,
+)
 from app.services.ports import DiscoverCriteria, DiscoverResult, KeywordMatch
 
 
@@ -76,10 +83,20 @@ class TmdbClient:
             unresolved_themes=unresolved_themes,
         )
 
-    async def search_title(self, title: str) -> list[Series]:
+    async def search_title(
+        self,
+        title: str,
+        year: int | None = None,
+    ) -> list[Series]:
+        params: dict[str, str | int] = {
+            "query": title,
+            "language": "es-ES",
+        }
+        if year is not None:
+            params["first_air_date_year"] = year
         payload = await self._request_json(
             "/search/tv",
-            params={"query": title, "language": "es-ES"},
+            params=params,
         )
         return await self._normalize_results(payload)
 
@@ -90,6 +107,90 @@ class TmdbClient:
             is_detail=True,
         )
         return await self._normalize_series(payload, detail=True)
+
+    async def get_watch_providers(
+        self,
+        series_id: str,
+        region: str,
+    ) -> WatchProviders:
+        payload = await self._request_json(
+            f"/tv/{series_id}/watch/providers",
+            is_detail=True,
+        )
+        if not isinstance(payload, dict) or not isinstance(
+            payload.get("results"), dict
+        ):
+            raise InvalidProviderResponse()
+
+        region_data = payload["results"].get(region)
+        if region_data is None:
+            return WatchProviders(region=region, providers=[])
+        if not isinstance(region_data, dict):
+            raise InvalidProviderResponse()
+
+        providers_by_name: dict[str, WatchProvider] = {}
+        for category in ("flatrate", "free", "ads"):
+            entries = region_data.get(category, [])
+            if not isinstance(entries, list):
+                raise InvalidProviderResponse()
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    raise InvalidProviderResponse()
+                name = entry.get("provider_name")
+                if not isinstance(name, str) or not name.strip():
+                    raise InvalidProviderResponse()
+                cleaned_name = name.strip()
+                logo_path = entry.get("logo_path")
+                if logo_path is not None and not isinstance(logo_path, str):
+                    raise InvalidProviderResponse()
+                logo_url = None
+                if isinstance(logo_path, str) and logo_path.strip():
+                    image_base_url = await self._load_image_base_url()
+                    if image_base_url is not None:
+                        logo_url = f"{image_base_url}w92{logo_path}"
+                existing = providers_by_name.get(cleaned_name)
+                if existing is None or (
+                    existing.logo_url is None and logo_url is not None
+                ):
+                    providers_by_name[cleaned_name] = WatchProvider(
+                        name=cleaned_name,
+                        logo_url=logo_url,
+                    )
+
+        link = region_data.get("link")
+        if link is not None and not isinstance(link, str):
+            raise InvalidProviderResponse()
+        return WatchProviders(
+            region=region,
+            providers=list(providers_by_name.values()),
+            link=link,
+        )
+
+    async def list_watch_regions(self) -> list[WatchRegion]:
+        payload = await self._request_json(
+            "/watch/providers/regions",
+            params={"language": "es-ES"},
+        )
+        results = payload.get("results") if isinstance(payload, dict) else None
+        if not isinstance(results, list):
+            raise InvalidProviderResponse()
+
+        regions: list[WatchRegion] = []
+        for item in results:
+            if not isinstance(item, dict):
+                raise InvalidProviderResponse()
+            code = item.get("iso_3166_1")
+            name = item.get("native_name") or item.get("english_name")
+            if (
+                not isinstance(code, str)
+                or len(code) != 2
+                or not code.isalpha()
+                or not isinstance(name, str)
+                or not name.strip()
+            ):
+                raise InvalidProviderResponse()
+            regions.append(WatchRegion(code=code.upper(), name=name.strip()))
+        return regions
 
     async def list_genres(self) -> list[str]:
         genres = await self._load_genres()
@@ -318,12 +419,29 @@ class TmdbClient:
         original_title = payload.get("original_name")
         if not isinstance(original_title, str) or not original_title.strip():
             original_title = None
+        else:
+            original_title = original_title.strip()
+
+        localized_title = title.strip()
+        original_language = payload.get("original_language")
+        if (
+            original_language != "es"
+            and (original_title is None or localized_title == original_title)
+            and any(
+                character.isalpha() and not character.isascii()
+                for character in localized_title
+            )
+        ):
+            localized_title = await self._preferred_translation(
+                series_id,
+                localized_title,
+            )
 
         normalized_id = str(series_id)
         return Series(
             id=normalized_id,
             source="tmdb",
-            title=title.strip(),
+            title=localized_title,
             original_title=original_title,
             first_air_date=first_air_date,
             genres=genres,
@@ -331,6 +449,58 @@ class TmdbClient:
             poster_url=poster_url,
             rating=rating,
             source_url=f"{self.SOURCE_URL}{normalized_id}",
+        )
+
+    async def _preferred_translation(
+        self,
+        series_id: int,
+        fallback: str,
+    ) -> str:
+        payload = await self._request_json(f"/tv/{series_id}/translations")
+        translations = (
+            payload.get("translations") if isinstance(payload, dict) else None
+        )
+        if not isinstance(translations, list):
+            raise InvalidProviderResponse()
+
+        spanish_titles: list[tuple[int, str]] = []
+        english_titles: list[tuple[int, str]] = []
+        for translation in translations:
+            if not isinstance(translation, dict):
+                raise InvalidProviderResponse()
+            language = translation.get("iso_639_1")
+            if language not in {"es", "en"}:
+                continue
+            data = translation.get("data")
+            if data is None:
+                continue
+            if not isinstance(data, dict):
+                raise InvalidProviderResponse()
+            name = data.get("name")
+            if (
+                isinstance(name, str)
+                and name.strip()
+                and self._has_latin_letter(name)
+            ):
+                country = translation.get("iso_3166_1")
+                if language == "es":
+                    country_priority = 0 if country == "ES" else 1
+                    spanish_titles.append((country_priority, name.strip()))
+                else:
+                    country_priority = {"US": 0, "GB": 1}.get(country, 2)
+                    english_titles.append((country_priority, name.strip()))
+
+        if spanish_titles:
+            return min(spanish_titles, key=lambda item: item[0])[1]
+        if english_titles:
+            return min(english_titles, key=lambda item: item[0])[1]
+        return fallback
+
+    @staticmethod
+    def _has_latin_letter(value: str) -> bool:
+        return any(
+            character.isalpha() and "LATIN" in unicodedata.name(character, "")
+            for character in value
         )
 
     async def _extract_result_genres(self, genre_ids: Any) -> list[str]:

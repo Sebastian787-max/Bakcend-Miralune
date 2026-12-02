@@ -10,7 +10,14 @@ from app.core.settings import Settings
 from app.recommendations.date_window import build_date_window
 from app.recommendations.eligibility import is_series_eligible
 from app.recommendations.filtering import deduplicate_series
-from app.schemas import GenreList, Series, SeriesList
+from app.recommendations.year_range import MIN_RELEASE_YEAR, allowed_year_range
+from app.schemas import (
+    GenreList,
+    Series,
+    SeriesList,
+    WatchProviders,
+    WatchRegionList,
+)
 from app.services.dependencies import get_app_settings, get_series_provider
 from app.services.ports import DiscoverCriteria, SeriesProvider
 
@@ -38,16 +45,26 @@ async def search_series(
             pattern=r".*\S.*",
         ),
     ],
+    year: Annotated[int | None, Query(ge=MIN_RELEASE_YEAR)] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_CATALOG_RESULTS)] = 8,
     series_provider: SeriesProvider = Depends(get_series_provider),
     clock: Clock = Depends(get_clock),
     settings: Settings = Depends(get_app_settings),
 ) -> SeriesList:
     """Search verified series and enforce Miralune's release-date rules."""
-    results = await series_provider.search_title(q.strip())
+    if year is not None and year > clock.today().year:
+        raise HTTPException(status_code=422)
+    if year is not None and year < allowed_year_range(clock.today())[0]:
+        raise HTTPException(status_code=422)
+
+    results = await series_provider.search_title(q.strip(), year=year)
     return SeriesList(
         results=_eligible_results(
-            results,
+            [
+                item
+                for item in results
+                if year is None or item.first_air_date.year == year
+            ],
             clock=clock,
             settings=settings,
             limit=limit,
@@ -109,6 +126,31 @@ async def get_series_detail(
     if series is None:
         raise SeriesNotFound()
     return series
+
+
+@router.get(
+    "/series/{source}/{series_id}/watch-providers",
+    response_model=WatchProviders,
+)
+async def get_series_watch_providers(
+    source: str,
+    series_id: str,
+    region: Annotated[str, Query(pattern=r"^[A-Z]{2}$")],
+    series_provider: SeriesProvider = Depends(get_series_provider),
+) -> WatchProviders:
+    """Return streaming providers for a series in a selected region."""
+    if source != "tmdb" or not series_id.isdecimal():
+        raise SeriesNotFound()
+
+    return await series_provider.get_watch_providers(series_id, region)
+
+
+@router.get("/watch-regions", response_model=WatchRegionList)
+async def list_watch_regions(
+    series_provider: SeriesProvider = Depends(get_series_provider),
+) -> WatchRegionList:
+    """Return countries supported by TMDB watch availability."""
+    return WatchRegionList(regions=await series_provider.list_watch_regions())
 
 
 def _eligible_results(

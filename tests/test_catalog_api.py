@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.core.settings import Settings
 from app.main import create_app
-from app.schemas import Genre, Series
+from app.schemas import Genre, Series, WatchProvider, WatchProviders, WatchRegion
 from app.services.dependencies import get_series_provider
 from app.services.ports import DiscoverCriteria, DiscoverResult
 
@@ -38,6 +38,7 @@ class FakeSeriesProvider:
             make_series("popular", 2024),
         ]
         self.searched_title: str | None = None
+        self.searched_year: int | None = None
         self.discover_criteria: DiscoverCriteria | None = None
 
     async def list_genres(self) -> list[str]:
@@ -46,14 +47,39 @@ class FakeSeriesProvider:
     async def list_genre_options(self) -> list[Genre]:
         return self.genres
 
-    async def search_title(self, title: str) -> list[Series]:
+    async def search_title(
+        self,
+        title: str,
+        year: int | None = None,
+    ) -> list[Series]:
         self.searched_title = title
+        self.searched_year = year
         return self.search_results
 
     async def get_detail(self, series_id: str) -> Series | None:
         if series_id == "404":
             return None
         return make_series(series_id, 2024)
+
+    async def get_watch_providers(
+        self,
+        series_id: str,
+        region: str,
+    ) -> WatchProviders:
+        return WatchProviders(
+            region=region,
+            providers=[
+                WatchProvider(name="Max"),
+                WatchProvider(name="Netflix"),
+            ],
+            link=f"https://www.themoviedb.org/tv/{series_id}/watch",
+        )
+
+    async def list_watch_regions(self) -> list[WatchRegion]:
+        return [
+            WatchRegion(code="CO", name="Colombia"),
+            WatchRegion(code="MX", name="México"),
+        ]
 
     async def discover(self, criteria: DiscoverCriteria) -> DiscoverResult:
         self.discover_criteria = criteria
@@ -105,6 +131,29 @@ def test_search_trims_query_and_filters_release_years_and_limit() -> None:
     assert [item["id"] for item in response.json()["results"]] == ["first"]
 
 
+def test_search_passes_year_filter_to_provider_and_restricts_results() -> None:
+    provider = FakeSeriesProvider()
+
+    response = make_client(provider).get(
+        "/api/series/search",
+        params={"q": "series", "year": 2024},
+    )
+
+    assert response.status_code == 200
+    assert provider.searched_year == 2024
+    assert [item["id"] for item in response.json()["results"]] == ["first"]
+
+
+def test_search_rejects_future_year_filter() -> None:
+    response = make_client(FakeSeriesProvider()).get(
+        "/api/series/search",
+        params={"q": "series", "year": 2027},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
 def test_search_rejects_blank_query_with_safe_error_envelope() -> None:
     response = make_client(FakeSeriesProvider()).get(
         "/api/series/search",
@@ -154,3 +203,42 @@ def test_detail_returns_series_and_maps_missing_detail_to_404() -> None:
     assert missing.json()["error"]["code"] == "SERIES_NOT_FOUND"
     assert unsupported_source.status_code == 404
     assert unsupported_source.json()["error"]["code"] == "SERIES_NOT_FOUND"
+
+
+def test_watch_providers_returns_services_for_requested_region() -> None:
+    response = make_client(FakeSeriesProvider()).get(
+        "/api/series/tmdb/123/watch-providers",
+        params={"region": "MX"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "region": "MX",
+        "providers": [
+            {"name": "Max", "logoUrl": None},
+            {"name": "Netflix", "logoUrl": None},
+        ],
+        "link": "https://www.themoviedb.org/tv/123/watch",
+    }
+
+
+def test_watch_regions_returns_countries_supported_by_tmdb() -> None:
+    response = make_client(FakeSeriesProvider()).get("/api/watch-regions")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "regions": [
+            {"code": "CO", "name": "Colombia"},
+            {"code": "MX", "name": "México"},
+        ]
+    }
+
+
+def test_watch_providers_rejects_unsupported_series_references() -> None:
+    response = make_client(FakeSeriesProvider()).get(
+        "/api/series/demo/not-a-number/watch-providers",
+        params={"region": "MX"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "SERIES_NOT_FOUND"

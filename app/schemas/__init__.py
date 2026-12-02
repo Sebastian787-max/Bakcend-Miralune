@@ -16,6 +16,12 @@ from .recommendations import (
     RecommendationResponse,
 )
 from .series import Series
+from .watch_providers import (
+    WatchProvider,
+    WatchProviders,
+    WatchRegion,
+    WatchRegionList,
+)
 
 __all__ = [
     "ErrorDetail",
@@ -33,4 +39,8 @@ __all__ = [
     "RecommendationResponse",
     "Series",
     "SeriesList",
+    "WatchProvider",
+    "WatchProviders",
+    "WatchRegion",
+    "WatchRegionList",
 ]

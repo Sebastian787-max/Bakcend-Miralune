@@ -12,10 +12,12 @@ Este documento define los intercambios del frontend y el backend.
 - Fechas y horas usan ISO 8601.
 - Límites actuales: mensaje entre 1 y 500 caracteres, máximo 10 mensajes de
   contexto, descripción de máximo 300 caracteres, máximo 10 géneros y máximo
-  8 recomendaciones. Estos valores están centralizados en `schemas/limits.py`
+  12 recomendaciones. Estos valores están centralizados en `schemas/limits.py`
   y permanecen sujetos a aprobación.
 - `minYear` y `maxYear` se validan entre sí y contra el rango permitido
   (2017 hasta el año actual) usando el reloj inyectable.
+- La respuesta contiene hasta 12 recomendaciones. Las solicitudes amplias sin
+  género ni tema priorizan series de géneros distintos.
 - `CORS_ORIGINS` permite los orígenes locales en los puertos 5173 y 5174.
 
 ## `POST /api/recommendations`
@@ -151,6 +153,7 @@ Los identificadores corresponden al proveedor y se usan en `genreId`.
 ### Query
 
 - `q`: texto de búsqueda obligatorio, entre 1 y 100 caracteres.
+- `year`: año opcional de estreno, entre 2017 y el año actual.
 - `limit`: máximo de resultados entre 1 y 20 (por defecto 8).
 
 ### Response
@@ -200,8 +203,54 @@ estreno permitido.
 }
 ```
 
+`title` prioriza el título español legible disponible en TMDB y usa el inglés
+cuando no lo hay; si ninguno está disponible, conserva el título original.
+`originalTitle` siempre conserva el título original.
 Si no existe una carátula, sinopsis, valoración o URL fuente, su valor debe ser
 `null`; no se deben inventar datos.
+
+## `GET /api/series/{source}/{id}/watch-providers`
+
+### Query
+
+- `region`: código de país ISO 3166-1 alpha-2 devuelto por
+  `GET /api/watch-regions`.
+
+Consulta la disponibilidad en ese país.
+Incluye servicios de suscripción, gratuitos y con anuncios.
+
+```json
+{
+  "region": "MX",
+  "providers": [
+    { "name": "Max", "logoUrl": "https://image.tmdb.org/t/p/w92/max.png" },
+    {
+      "name": "Netflix",
+      "logoUrl": "https://image.tmdb.org/t/p/w92/netflix.png"
+    }
+  ],
+  "link": "https://www.themoviedb.org/tv/12345/watch"
+}
+```
+
+Cada plataforma incluye el nombre y, cuando TMDB proporciona la imagen, la URL
+de su logo.
+Si TMDB no tiene opciones de streaming para el país elegido, `providers` será
+una lista vacía y `link` será `null`.
+
+## `GET /api/watch-regions`
+
+Devuelve los países disponibles para consultar, con su código ISO y nombre
+localizado.
+
+```json
+{
+  "regions": [
+    { "code": "CO", "name": "Colombia" },
+    { "code": "MX", "name": "México" }
+  ]
+}
+```
 
 ## Errores
 
@@ -216,15 +265,15 @@ Todas las operaciones usarán el mismo sobre:
 }
 ```
 
-| HTTP | Código |
-|---|---|
-| 422 | `VALIDATION_ERROR` |
-| 404 | `SERIES_NOT_FOUND` |
-| 429 | `RATE_LIMITED` |
-| 503 | `PROVIDER_UNAVAILABLE` |
-| 504 | `PROVIDER_TIMEOUT` |
-| 502 | `INVALID_PROVIDER_RESPONSE` |
-| 500 | `INTERNAL_ERROR` |
+| HTTP | Código                      |
+| ---- | --------------------------- |
+| 422  | `VALIDATION_ERROR`          |
+| 404  | `SERIES_NOT_FOUND`          |
+| 429  | `RATE_LIMITED`              |
+| 503  | `PROVIDER_UNAVAILABLE`      |
+| 504  | `PROVIDER_TIMEOUT`          |
+| 502  | `INVALID_PROVIDER_RESPONSE` |
+| 500  | `INTERNAL_ERROR`            |
 
 Los mensajes deben ser comprensibles y nunca incluir trazas, credenciales ni
 detalles internos de proveedores.

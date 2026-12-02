@@ -13,6 +13,8 @@ from app.schemas import (
     NarrativeRecommendation,
     Preferences,
     Series,
+    WatchProviders,
+    WatchRegion,
 )
 from app.services.dependencies import (
     get_conversational_provider,
@@ -72,9 +74,23 @@ class FakeSeriesProvider:
             unresolved_themes=[],
         )
 
-    async def search_title(self, title: str) -> list[Series]:
+    async def search_title(
+        self,
+        title: str,
+        year: int | None = None,
+    ) -> list[Series]:
         self.searched_titles.append(title)
         return self.searched.get(title, [])
+
+    async def get_watch_providers(
+        self,
+        series_id: str,
+        region: str,
+    ) -> WatchProviders:
+        return WatchProviders(region=region, providers=[])
+
+    async def list_watch_regions(self) -> list[WatchRegion]:
+        return []
 
 
 class FakeConversationalProvider:
@@ -197,6 +213,66 @@ def test_recommendations_use_verified_candidates_and_preference_filters() -> Non
     assert series_provider.criteria.excluded_genres == ("Comedia",)
     assert series_provider.criteria.date_from == date(2020, 1, 1)
     assert series_provider.criteria.date_to == date(2025, 12, 31)
+
+
+def test_broad_recommendations_return_twelve_varied_candidates() -> None:
+    candidates = [
+        make_series("crime-a", "A crime", genres=["Crimen", "Drama"]),
+        make_series("crime-b", "B crime", genres=["Crimen", "Drama"]),
+        make_series("comedy", "C comedy", genres=["Comedia"]),
+        make_series("mystery", "D mystery", genres=["Misterio"]),
+        make_series("fantasy", "E fantasy", genres=["Fantasía"]),
+        *[
+            make_series(
+                f"extra-{index}",
+                f"F extra {index}",
+                genres=["Drama"],
+            )
+            for index in range(8)
+        ],
+    ]
+    series_provider = FakeSeriesProvider(discovered=candidates)
+    conversational_provider = FakeConversationalProvider(
+        interpretation=Interpretation(
+            intent="recommend",
+            preferences=Preferences(),
+            themes=[],
+        ),
+        narrative=Narrative(
+            message="Encontré varias opciones.",
+            recommendations=[
+                NarrativeRecommendation(
+                    id=series.id,
+                    reason="Serie verificada.",
+                )
+                for series in candidates[:12]
+            ],
+        ),
+    )
+
+    response = make_client(
+        series_provider,
+        conversational_provider,
+    ).post(
+        "/api/recommendations",
+        json={
+            "message": "Recomiéndame series de televisión populares y bien valoradas."
+        },
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()["recommendations"]) == 12
+    assert [
+        item["series"]["id"]
+        for item in response.json()["recommendations"][:4]
+    ] == ["crime-a", "comedy", "mystery", "fantasy"]
+    assert conversational_provider.ranked_candidates is not None
+    first_genres = {
+        genre
+        for candidate in conversational_provider.ranked_candidates[:4]
+        for genre in candidate.series.genres
+    }
+    assert len(first_genres) >= 4
 
 
 def test_clarification_skips_discovery_and_returns_question() -> None:

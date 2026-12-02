@@ -134,6 +134,9 @@ async def generate_recommendations(
         settings.exclude_future_releases,
         RECOMMENDATIONS_MAX_ITEMS,
         themes=tuple(interpretation.themes),
+        diversify=not interpretation.preferences.genres
+        and not interpretation.themes
+        and not interpretation.similar_to,
     )
     if not ranked_candidates:
         return _empty_response(
@@ -148,10 +151,17 @@ async def generate_recommendations(
         RECOMMENDATIONS_MAX_ITEMS,
     )
     series_by_id = {item.series.id: item.series for item in ranked_candidates}
+    reasons_by_id: dict[str, str] = {}
+    for item in narrative.recommendations:
+        if item.id in series_by_id:
+            reasons_by_id.setdefault(item.id, item.reason)
     recommendations = [
-        Recommendation(series=series_by_id[item.id], reason=item.reason)
-        for item in narrative.recommendations
-        if item.id in series_by_id
+        Recommendation(
+            series=candidate.series,
+            reason=reasons_by_id[candidate.series.id],
+        )
+        for candidate in ranked_candidates
+        if candidate.series.id in reasons_by_id
     ]
     if not recommendations:
         return _empty_response(

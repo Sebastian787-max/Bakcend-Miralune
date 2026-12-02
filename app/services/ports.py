@@ -12,6 +12,8 @@ from app.schemas import (
     Narrative,
     Preferences,
     Series,
+    WatchProviders,
+    WatchRegion,
 )
 
 
@@ -51,9 +53,21 @@ class SeriesProvider(Protocol):
 
     async def discover(self, criteria: DiscoverCriteria) -> DiscoverResult: ...
 
-    async def search_title(self, title: str) -> list[Series]: ...
+    async def search_title(
+        self,
+        title: str,
+        year: int | None = None,
+    ) -> list[Series]: ...
 
     async def get_detail(self, series_id: str) -> Series | None: ...
+
+    async def get_watch_providers(
+        self,
+        series_id: str,
+        region: str,
+    ) -> WatchProviders: ...
+
+    async def list_watch_regions(self) -> list[WatchRegion]: ...
 
     async def list_genres(self) -> list[str]: ...
 

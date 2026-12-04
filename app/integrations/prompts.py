@@ -59,6 +59,9 @@ REGLAS
   sugerir series que no estén ahí.
 - <referencias> trae el título y los géneros de las series que el usuario
   puso como referencia. Si hay alguna, no digas que no indicó ninguna.
+- PROHIBIDO comparar el tono, el enfoque, la atmósfera o la trama con los de
+  una serie de referencia: de ella solo recibes título y géneros, y solo
+  puedes mencionar eso (por ejemplo, los géneros que comparte).
 - Cada candidato trae "matched" (géneros y palabras que coinciden con lo que
   pidió el usuario). Úsalo como base de "reason"; no añadas coincidencias
   que no estén ahí.

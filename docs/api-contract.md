@@ -18,14 +18,74 @@ Este documento define los intercambios del frontend y el backend.
   (2017 hasta el año actual) usando el reloj inyectable.
 - La respuesta contiene hasta 12 recomendaciones. Las solicitudes amplias sin
   género ni tema priorizan series de géneros distintos.
-- `CORS_ORIGINS` permite los orígenes locales en los puertos 5173 y 5174.
+- `CORS_ORIGINS` define los orígenes permitidos. Por defecto solo incluye los
+  locales en los puertos 5173 y 5174; cada despliegue debe añadir el suyo.
+
+## `GET /health`
+
+Indica que el proceso está activo. No consulta TMDB ni Claude y no requiere
+claves.
+
+```json
+{ "status": "ok" }
+```
 
 ## `POST /api/recommendations`
 
 Interpreta la solicitud con Claude, busca candidatos verificados en TMDB,
 aplica filtros de fecha y preferencias y devuelve explicaciones basadas solo
-en esos candidatos. Las referencias en `similarTo` se buscan por título y no
-se incluyen como recomendación.
+en esos candidatos. Las series de referencia (`similarTo`, interpretadas del
+mensaje) se buscan por título; sus resultados se suman a los candidatos y la
+propia serie de referencia no se recomienda.
+
+La solicitud se valida antes de usar cualquier proveedor.
+
+### Fusión de preferencias
+
+Cuando la intención es recomendar o refinar, las `preferences` de la solicitud
+se combinan con las interpretadas del mensaje. La respuesta devuelve el
+resultado combinado.
+
+| Campo            | Regla                                                      |
+| ---------------- | ---------------------------------------------------------- |
+| `genres`         | Gana lo interpretado; si viene vacío, los de la solicitud. |
+| `excludedGenres` | Se suman las de ambos lados, hasta 10.                     |
+| `minYear`        | Gana el interpretado; si falta, el de la solicitud.        |
+| `maxYear`        | Gana el interpretado; si falta, el de la solicitud.        |
+| `description`    | Gana la interpretada; si falta, la de la solicitud.        |
+
+- Si un género está incluido en un lado y excluido en el otro, gana lo
+  interpretado.
+- Si los años combinados quedan invertidos, se descarta el límite que venía de
+  la solicitud.
+- Si se usan los géneros de la solicitud y alguno no corresponde a un género
+  de TMDB, se busca como tema (máximo 5 temas en total).
+- En las respuestas `clarification` y `out_of_scope` no se aplica la fusión.
+
+**Limitación:** no es posible "quitar" un filtro con el mensaje. Mientras la
+solicitud siga enviando ese filtro y el mensaje no lo sustituya por otro valor,
+se volverá a aplicar. Para quitarlo, el cliente debe dejar de enviarlo.
+
+### Búsqueda por géneros
+
+Primero se buscan series que tengan **todos** los géneros. Si hay dos o más
+géneros y quedan menos de 12 candidatos, se hace una segunda búsqueda con
+**cualquiera** de ellos y se unen los resultados sin duplicados. Las
+exclusiones se aplican en ambas. Hay como máximo dos consultas de
+descubrimiento a TMDB por solicitud; las consultas auxiliares (géneros, temas,
+títulos de referencia, imágenes) no cuentan en ese máximo.
+
+### Respaldo de la redacción
+
+Si hay candidatos verificados y Claude falla al redactar, devuelve una lista
+vacía o solo identificadores desconocidos, la respuesta es `200` con
+`type: "recommendations"`, hasta 12 candidatos de TMDB y un `message` fijo.
+Cada `reason` cita únicamente los géneros coincidentes
+(`Coincide en género: Misterio.`) o, si no hay ninguno, usa
+`Serie verificada que cumple los filtros de tu búsqueda.`
+
+Si falla la interpretación del mensaje no hay respaldo: se devuelve el error
+correspondiente de la tabla de errores.
 
 ### Request
 
@@ -146,7 +206,8 @@ se incluyen como recomendación.
 }
 ```
 
-Los identificadores corresponden al proveedor y se usan en `genreId`.
+Los identificadores corresponden al proveedor y se usan en `genreId`. Un
+`genreId` desconocido responde `422`.
 
 ## `GET /api/series/search`
 
@@ -185,6 +246,8 @@ Los resultados se ordenan por popularidad del proveedor y respetan el rango de
 estreno permitido.
 
 ## `GET /api/series/{source}/{id}`
+
+Solo se admite `source = tmdb` e `id` numérico; otro valor responde `404`.
 
 ### Response
 
@@ -278,6 +341,10 @@ Todas las operaciones usarán el mismo sobre:
 Los mensajes deben ser comprensibles y nunca incluir trazas, credenciales ni
 detalles internos de proveedores.
 
-Las rutas de catálogo y recomendaciones están implementadas. El endpoint de
-recomendaciones requiere credenciales configuradas para Claude y TMDB; si un
-proveedor falla, devuelve un error seguro sin exponer detalles internos.
+- `503 PROVIDER_UNAVAILABLE` se usa cuando el proveedor no está disponible o
+  falta su clave. Una clave vacía cuenta como ausente. Sin la de Claude solo
+  falla `POST /api/recommendations`; sin la de TMDB fallan también las rutas de
+  catálogo. `GET /health` no depende de ninguna.
+- `500 INTERNAL_ERROR` cubre cualquier fallo inesperado, con el mensaje
+  genérico `No se pudo completar la solicitud.` La respuesta no incluye
+  detalles y el servidor registra solo el tipo de error.

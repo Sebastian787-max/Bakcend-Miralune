@@ -8,10 +8,12 @@ from app.api.exception_handlers import (
     provider_exception_handler,
     request_validation_exception_handler,
 )
+from app.api.health import router as health_router
 from app.api.recommendations import router as recommendations_router
 from app.core.clock import Clock, get_clock
 from app.core.errors import ProviderError
 from app.core.settings import Settings, get_settings
+from app.services.dependencies import lifespan
 
 
 def create_app(
@@ -19,7 +21,7 @@ def create_app(
     clock: Clock | None = None,
 ) -> FastAPI:
     application_settings = settings or get_settings()
-    application = FastAPI(title=application_settings.app_name)
+    application = FastAPI(title=application_settings.app_name, lifespan=lifespan)
     application.state.settings = application_settings
     application.add_middleware(
         CORSMiddleware,
@@ -37,6 +39,7 @@ def create_app(
         HTTPException,
         http_exception_handler,
     )
+    application.include_router(health_router)
     application.include_router(recommendations_router)
     application.include_router(catalog_router)
     if clock is not None:

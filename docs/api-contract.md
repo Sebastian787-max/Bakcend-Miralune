@@ -86,6 +86,11 @@ Las escribe el servidor, no Claude, al final del `message` de las respuestas
 - `No pude filtrar «X» porque el catálogo no tiene ese género.` para las que no
   existen en TMDB, vengan del mensaje o de la solicitud.
 
+Si el `message` de Claude habla de filtros o exclusiones, dice que algo no se
+aplicó o usa `sin <género excluido>`, se descarta y se sustituye por
+`Estas son series que encajan con tu búsqueda.`; las frases del servidor se
+mantienen. Esta revisión no se aplica a los `reason`.
+
 ### Búsqueda por géneros
 
 Primero se buscan series que tengan **todos** los géneros. Si hay dos o más

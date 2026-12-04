@@ -10,7 +10,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.core.clock import Clock, get_clock
 from app.core.settings import Settings
 from app.recommendations.date_window import build_date_window
-from app.recommendations.exclusion_notice import exclusion_sentences
+from app.recommendations.exclusion_notice import (
+    exclusion_sentences,
+    safe_introduction,
+)
 from app.recommendations.fallback import (
     FALLBACK_MESSAGE,
     build_fallback_recommendations,
@@ -188,7 +191,10 @@ async def generate_recommendations(
     return _with_notice(
         RecommendationResponse(
             type="recommendations",
-            message=narrative.message,
+            message=safe_introduction(
+                narrative.message,
+                (*interpretation.preferences.excluded_genres, *unapplied),
+            ),
             preferences=interpretation.preferences,
             recommendations=recommendations,
         ),

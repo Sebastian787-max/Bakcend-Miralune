@@ -30,6 +30,12 @@ EXCLUDED = ("Comedia", "Action & Adventure", "terror")
         "Dramas sin comedias.",
         "Misterio sin animación ni TERROR.",
         "Algo sin escenas de acción.",
+        # An applied genre, an unknown one, and different case or accents.
+        "Todas son de misterio y ninguna es comedia.",
+        "Ninguna es de terror.",
+        "NINGUNA ES DE TÉRROR.",
+        "Aquí no hay Comédias.",
+        "Tampoco verás Action & Adventure.",
     ],
 )
 def test_filter_talk_is_replaced(text: str) -> None:
@@ -42,6 +48,9 @@ def test_filter_talk_is_replaced(text: str) -> None:
         "Estas series combinan drama y misterio.",
         "Sin duda, hay buenas opciones de drama.",
         "Un pueblo sin salida.",
+        # Excluded names inside other words are not mentions.
+        "Una tragicomedia sobre un pueblo.",
+        "Criaturas aterradoras y comediantes.",
     ],
 )
 def test_other_text_is_kept(text: str) -> None:

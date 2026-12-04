@@ -16,14 +16,18 @@ FILTER_TALK = (
 
 
 def safe_introduction(text: str, excluded: Sequence[str]) -> str:
-    """Replace a provider message that talks about filters or exclusions."""
+    """Replace a provider message about filters or naming an excluded genre.
+
+    Names are matched as whole words, ignoring case and accents, so "comedia" is
+    not found inside "tragicomedia". Whatever the sentence claims, naming an
+    excluded genre is enough to discard it.
+    """
     normalized = normalize_text(text)
     patterns = list(FILTER_TALK)
     names = _genre_wordings(excluded)
     if names:
         alternatives = "|".join(re.escape(name) for name in names)
-        # Up to three words in between covers "sin animación ni terror".
-        patterns.append(rf"\bsin (\w+ ){{0,3}}({alternatives})(s|es)?\b")
+        patterns.append(rf"\b({alternatives})(s|es)?\b")
     if any(re.search(pattern, normalized) for pattern in patterns):
         return SAFE_INTRODUCTION
     return text

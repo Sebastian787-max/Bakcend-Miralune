@@ -87,7 +87,8 @@ Las escribe el servidor, no Claude, al final del `message` de las respuestas
   existen en TMDB, vengan del mensaje o de la solicitud.
 
 Si el `message` de Claude habla de filtros o exclusiones, dice que algo no se
-aplicó o usa `sin <género excluido>`, se descarta y se sustituye por
+aplicó o nombra cualquier género excluido (también los que TMDB no tiene; sin
+distinguir tildes ni mayúsculas, y solo como palabra completa), se descarta y se sustituye por
 `Estas son series que encajan con tu búsqueda.`; las frases del servidor se
 mantienen. Esta revisión no se aplica a los `reason`.
 

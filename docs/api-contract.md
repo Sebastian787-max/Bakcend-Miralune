@@ -364,3 +364,14 @@ detalles internos de proveedores.
 - `500 INTERNAL_ERROR` cubre cualquier fallo inesperado, con el mensaje
   genérico `No se pudo completar la solicitud.` La respuesta no incluye
   detalles y el servidor registra solo el tipo de error.
+
+## Limitaciones conocidas
+
+- **Temas desconocidos de TMDB:** un tema sin palabra clave en TMDB se descarta
+  sin avisar, y la búsqueda queda más amplia de lo pedido.
+- **"Suspenso" y Crimen:** "suspenso" se traduce a Misterio. Si la descripción
+  menciona crimen o delitos, se añade también Crimen, de modo que excluir
+  "suspenso" puede excluir además las series de crimen.
+- **Quitar un filtro:** el mensaje no puede "quitar" un filtro que la solicitud
+  siga enviando; el cliente debe dejar de enviarlo.
+

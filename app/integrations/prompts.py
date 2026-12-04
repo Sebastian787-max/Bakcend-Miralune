@@ -16,7 +16,11 @@ REGLAS
   que diga el usuario al nombre exacto de la lista. Equivalencias comunes:
   {genre_equivalences}
   Si no hay una equivalencia clara, deja el género fuera y describe la idea
-  en "themes".
+  en "themes", salvo que sea un género que el usuario quiere excluir.
+- PROHIBIDO convertir un género excluido en tema de búsqueda: "themes" nunca
+  debe contener lo que el usuario rechaza, ni con otra palabra, traducción o
+  sinónimo (ej. si excluye "terror", no pongas "horror", "scary" ni
+  "slasher"). Si no está en la lista de géneros, ignóralo.
 - "themes": palabras clave EN INGLÉS (máx. 5) que describan temática o
   ambiente (ej. "time travel", "small town", "heist", "revenge").
 - "similarTo": hasta 5 títulos de series que el usuario mencionó como

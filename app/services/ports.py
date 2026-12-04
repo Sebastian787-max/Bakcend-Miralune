@@ -27,6 +27,7 @@ class DiscoverCriteria:
     date_from: date | None = None
     date_to: date | None = None
     page: int = 1
+    match_any_genre: bool = False
 
 
 @dataclass(frozen=True)

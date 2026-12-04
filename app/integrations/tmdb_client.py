@@ -64,7 +64,11 @@ class TmdbClient:
         )
 
         if included_genres:
-            params["with_genres"] = ",".join(str(item) for item in included_genres)
+            # TMDB reads "," as every genre and "|" as any of them.
+            separator = "|" if criteria.match_any_genre else ","
+            params["with_genres"] = separator.join(
+                str(item) for item in included_genres
+            )
         if excluded_genres:
             params["without_genres"] = ",".join(
                 str(item) for item in excluded_genres

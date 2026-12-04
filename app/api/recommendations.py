@@ -1,6 +1,8 @@
 """Conversational series recommendation endpoint."""
 
 import logging
+from dataclasses import replace
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -13,6 +15,7 @@ from app.recommendations.fallback import (
     build_fallback_recommendations,
 )
 from app.recommendations.normalization import normalize_text
+from app.recommendations.preference_merge import merge_preferences
 from app.recommendations.ranking import RankedSeries
 from app.recommendations.selection import select_recommendations
 from app.recommendations.year_range import allowed_year_range
@@ -21,6 +24,7 @@ from app.schemas import (
     Recommendation,
     RecommendationRequest,
     RecommendationResponse,
+    Series,
 )
 from app.schemas.limits import RECOMMENDATIONS_MAX_ITEMS
 from app.schemas.recommendations import RecommendationResponseType
@@ -85,11 +89,12 @@ async def generate_recommendations(
 ) -> RecommendationResponse:
     """Interpret a request, find verified candidates, and explain matches."""
     minimum_year, maximum_year = allowed_year_range(clock.today())
+    available_genres = await series_provider.list_genres()
     interpretation = await conversational_provider.interpret(
         recommendation_request.message,
         recommendation_request.context or [],
         recommendation_request.preferences,
-        await series_provider.list_genres(),
+        available_genres,
         minimum_year,
         maximum_year,
     )
@@ -108,42 +113,21 @@ async def generate_recommendations(
             interpretation,
         )
 
-    date_from, date_to = build_date_window(
-        interpretation.preferences.min_year,
-        interpretation.preferences.max_year,
-        clock.today(),
-        settings.exclude_future_releases,
-    )
-    discovery = await series_provider.discover(
-        DiscoverCriteria(
-            genres=tuple(interpretation.preferences.genres),
-            excluded_genres=tuple(interpretation.preferences.excluded_genres),
-            themes=tuple(interpretation.themes),
-            date_from=date_from,
-            date_to=date_to,
-        )
-    )
-    candidates = list(discovery.series)
-    for title in interpretation.similar_to:
-        candidates.extend(await series_provider.search_title(title))
-
-    reference_titles = {normalize_text(title) for title in interpretation.similar_to}
-    candidates = [
-        series
-        for series in candidates
-        if normalize_text(series.title) not in reference_titles
-        and normalize_text(series.original_title or "") not in reference_titles
-    ]
-    ranked_candidates = select_recommendations(
-        candidates,
+    preferences, requested_themes = merge_preferences(
+        recommendation_request.preferences,
         interpretation.preferences,
-        clock.today(),
-        settings.exclude_future_releases,
-        RECOMMENDATIONS_MAX_ITEMS,
-        themes=tuple(interpretation.themes),
-        diversify=not interpretation.preferences.genres
-        and not interpretation.themes
-        and not interpretation.similar_to,
+        available_genres,
+    )
+    interpretation = interpretation.model_copy(
+        update={
+            "preferences": preferences,
+            "themes": list(
+                dict.fromkeys([*interpretation.themes, *requested_themes])
+            )[:5],
+        }
+    )
+    ranked_candidates = await _find_candidates(
+        series_provider, interpretation, clock.today(), settings
     )
     if not ranked_candidates:
         return _empty_response(
@@ -186,6 +170,64 @@ async def generate_recommendations(
         preferences=interpretation.preferences,
         recommendations=recommendations,
     )
+
+
+async def _find_candidates(
+    series_provider: SeriesProvider,
+    interpretation: Interpretation,
+    today: date,
+    settings: Settings,
+) -> list[RankedSeries]:
+    """Search for every genre first, widening to any genre if results are short.
+
+    At most two discovery queries are made per request.
+    """
+    preferences = interpretation.preferences
+    date_from, date_to = build_date_window(
+        preferences.min_year,
+        preferences.max_year,
+        today,
+        settings.exclude_future_releases,
+    )
+    criteria = DiscoverCriteria(
+        genres=tuple(preferences.genres),
+        excluded_genres=tuple(preferences.excluded_genres),
+        themes=tuple(interpretation.themes),
+        date_from=date_from,
+        date_to=date_to,
+    )
+    candidates = list((await series_provider.discover(criteria)).series)
+    for title in interpretation.similar_to:
+        candidates.extend(await series_provider.search_title(title))
+
+    reference_titles = {normalize_text(title) for title in interpretation.similar_to}
+
+    def select(found: list[Series]) -> list[RankedSeries]:
+        return select_recommendations(
+            [
+                series
+                for series in found
+                if normalize_text(series.title) not in reference_titles
+                and normalize_text(series.original_title or "") not in reference_titles
+            ],
+            preferences,
+            today,
+            settings.exclude_future_releases,
+            RECOMMENDATIONS_MAX_ITEMS,
+            themes=tuple(interpretation.themes),
+            diversify=not preferences.genres
+            and not interpretation.themes
+            and not interpretation.similar_to,
+        )
+
+    ranked = select(candidates)
+    # With a single genre, "any" and "every" are the same query.
+    if len(preferences.genres) > 1 and len(ranked) < RECOMMENDATIONS_MAX_ITEMS:
+        wider = await series_provider.discover(
+            replace(criteria, match_any_genre=True)
+        )
+        ranked = select([*candidates, *wider.series])
+    return ranked
 
 
 def _fallback_response(

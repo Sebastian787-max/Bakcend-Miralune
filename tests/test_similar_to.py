@@ -1,6 +1,9 @@
 """Reference titles identify a series; its genres build the candidates."""
 
+import json
+
 import pytest
+from test_claude_client import FakeAnthropic, settings
 from test_recommendations_api import (
     FakeConversationalProvider,
     FakeSeriesProvider,
@@ -8,6 +11,7 @@ from test_recommendations_api import (
     make_series,
 )
 
+from app.integrations.claude_client import ClaudeClient
 from app.schemas import Interpretation, Preferences
 
 REFERENCE = make_series("dark", "Dark", genres=["Drama", "Misterio", "Crimen"])
@@ -54,6 +58,40 @@ def test_top_result_is_the_reference_without_an_exact_title() -> None:
 
     assert provider.criteria is not None
     assert provider.criteria.genres == ("Drama",)
+
+
+def test_reference_title_and_genres_reach_the_writer() -> None:
+    conversational = FakeConversationalProvider(
+        interpretation=Interpretation(
+            intent="recommend", preferences=Preferences(), similar_to=["Dark"]
+        )
+    )
+    provider = FakeSeriesProvider(
+        discovered=[make_series("other", "Otra", genres=["Drama"])],
+        searched={"Dark": [REFERENCE]},
+    )
+
+    make_client(provider, conversational).post(
+        "/api/recommendations", json={"message": "Parecidas a Dark"}
+    )
+
+    assert conversational.write_context["references"] == (REFERENCE,)
+    assert provider.searched_titles == ["Dark"]
+
+
+@pytest.mark.asyncio
+async def test_writer_prompt_carries_only_title_and_genres_of_references() -> None:
+    fake = FakeAnthropic([{"message": "Ok.", "recommendations": []}])
+
+    await ClaudeClient(fake, settings()).write(
+        Preferences(), [], 12, references=(REFERENCE,)
+    )
+
+    prompt = fake.messages.calls[0]["messages"][0]["content"]
+    block = prompt.split("<referencias>")[1].split("</referencias>")[0]
+    assert json.loads(block) == [
+        {"title": "Dark", "genres": ["Drama", "Misterio", "Crimen"]}
+    ]
 
 
 def test_excluded_genres_are_not_searched() -> None:

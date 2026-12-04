@@ -12,7 +12,7 @@ from app.core.settings import Settings
 from app.integrations.claude_client import ClaudeClient
 from app.integrations.tmdb_client import TmdbClient
 from app.recommendations.ranking import RankedSeries
-from app.schemas import Interpretation, Message, Narrative, Preferences
+from app.schemas import Interpretation, Message, Narrative, Preferences, Series
 from app.services.ports import ConversationalProvider, SeriesProvider
 
 
@@ -41,6 +41,7 @@ class UnconfiguredConversationalProvider:
         max_results: int,
         *,
         unapplied_exclusions: tuple[str, ...] = (),
+        references: tuple[Series, ...] = (),
     ) -> Narrative:
         raise ProviderUnavailable()
 

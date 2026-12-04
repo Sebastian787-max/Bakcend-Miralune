@@ -95,4 +95,5 @@ class ConversationalProvider(Protocol):
         max_results: int,
         *,
         unapplied_exclusions: tuple[str, ...] = (),
+        references: tuple[Series, ...] = (),
     ) -> Narrative: ...

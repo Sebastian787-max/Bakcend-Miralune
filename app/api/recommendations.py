@@ -131,8 +131,9 @@ async def generate_recommendations(
     unapplied = _unapplied_exclusions(
         recommendation_request, interpretation, available_genres
     )
+    references = await _find_references(series_provider, interpretation.similar_to)
     ranked_candidates = await _find_candidates(
-        series_provider, interpretation, clock.today(), settings
+        series_provider, interpretation, references, clock.today(), settings
     )
     if not ranked_candidates:
         return _with_notice(
@@ -150,6 +151,7 @@ async def generate_recommendations(
             ranked_candidates,
             RECOMMENDATIONS_MAX_ITEMS,
             unapplied_exclusions=unapplied,
+            references=tuple(references),
         )
     except Exception as error:
         # The candidates are already verified, so a failed narrative must not
@@ -223,6 +225,7 @@ def _with_notice(
 async def _find_candidates(
     series_provider: SeriesProvider,
     interpretation: Interpretation,
+    references: list[Series],
     today: date,
     settings: Settings,
 ) -> list[RankedSeries]:
@@ -239,7 +242,6 @@ async def _find_candidates(
         today,
         settings.exclude_future_releases,
     )
-    references = await _find_references(series_provider, interpretation.similar_to)
     excluded = normalize_genres(preferences.excluded_genres)
     reference_genres = tuple(
         dict.fromkeys(

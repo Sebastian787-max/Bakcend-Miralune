@@ -57,6 +57,8 @@ REGLAS
   la variedad de géneros del orden recibido.
 - SOLO puedes usar ids que estén en <candidatos>. Prohibido nombrar o
   sugerir series que no estén ahí.
+- <referencias> trae el título y los géneros de las series que el usuario
+  puso como referencia. Si hay alguna, no digas que no indicó ninguna.
 - Cada candidato trae "matched" (géneros y palabras que coinciden con lo que
   pidió el usuario). Úsalo como base de "reason"; no añadas coincidencias
   que no estén ahí.

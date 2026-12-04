@@ -23,6 +23,7 @@ from app.schemas import (
     Message,
     Narrative,
     Preferences,
+    Series,
 )
 
 from .prompts import (
@@ -110,6 +111,7 @@ class ClaudeClient:
         max_results: int,
         *,
         unapplied_exclusions: tuple[str, ...] = (),
+        references: tuple[Series, ...] = (),
     ) -> Narrative:
         system = SYSTEM_PROMPT_WRITE.format(max_results=max_results)
         candidate_payload = [
@@ -137,6 +139,15 @@ class ClaudeClient:
                     "exclusiones_no_aplicadas",
                 ),
                 "</exclusiones_no_aplicadas>",
+                "<referencias>",
+                self._sanitize_json_block(
+                    [
+                        {"title": item.title, "genres": item.genres}
+                        for item in references
+                    ],
+                    "referencias",
+                ),
+                "</referencias>",
                 "<candidatos>",
                 self._sanitize_json_block(
                     candidate_payload,

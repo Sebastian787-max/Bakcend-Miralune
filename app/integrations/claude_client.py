@@ -108,6 +108,8 @@ class ClaudeClient:
         preferences: Preferences,
         ranked_candidates: list[RankedSeries],
         max_results: int,
+        *,
+        unapplied_exclusions: tuple[str, ...] = (),
     ) -> Narrative:
         system = SYSTEM_PROMPT_WRITE.format(max_results=max_results)
         candidate_payload = [
@@ -129,6 +131,12 @@ class ClaudeClient:
                     ensure_ascii=False,
                 ),
                 "</preferencias>",
+                "<exclusiones_no_aplicadas>",
+                self._sanitize_json_block(
+                    list(unapplied_exclusions),
+                    "exclusiones_no_aplicadas",
+                ),
+                "</exclusiones_no_aplicadas>",
                 "<candidatos>",
                 self._sanitize_json_block(
                     candidate_payload,
@@ -310,6 +318,7 @@ class ClaudeClient:
             preferences=preferences,
             themes=themes,
             similar_to=list(dict.fromkeys(raw_preferences.similar_to))[:5],
+            ignored_exclusions=list(ignored_exclusions),
         )
 
     @staticmethod

@@ -15,6 +15,7 @@ from app.recommendations.fallback import (
     build_fallback_recommendations,
     describe_match,
 )
+from app.recommendations.genre_translation import translate_user_genres
 from app.recommendations.normalization import normalize_genres, normalize_text
 from app.recommendations.preference_merge import merge_preferences
 from app.recommendations.ranking import RankedSeries
@@ -127,14 +128,20 @@ async def generate_recommendations(
             )[:5],
         }
     )
+    unapplied = _unapplied_exclusions(
+        recommendation_request, interpretation, available_genres
+    )
     ranked_candidates = await _find_candidates(
         series_provider, interpretation, clock.today(), settings
     )
     if not ranked_candidates:
-        return _empty_response(
-            "no_results",
-            "No encontré coincidencias verificadas. Puedes ajustar tu consulta.",
-            interpretation,
+        return _with_notice(
+            _empty_response(
+                "no_results",
+                "No encontré coincidencias verificadas. Puedes ajustar tu consulta.",
+                interpretation,
+            ),
+            unapplied,
         )
 
     try:
@@ -142,12 +149,15 @@ async def generate_recommendations(
             interpretation.preferences,
             ranked_candidates,
             RECOMMENDATIONS_MAX_ITEMS,
+            unapplied_exclusions=unapplied,
         )
     except Exception as error:
         # The candidates are already verified, so a failed narrative must not
         # discard them. Only the error type is logged: details may be sensitive.
         logger.warning("Narrative fallback after %s", type(error).__name__)
-        return _fallback_response(ranked_candidates, interpretation)
+        return _with_notice(
+            _fallback_response(ranked_candidates, interpretation), unapplied
+        )
 
     series_by_id = {item.series.id: item.series for item in ranked_candidates}
     reasons_by_id: dict[str, str] = {}
@@ -169,13 +179,45 @@ async def generate_recommendations(
     ]
     if not recommendations:
         logger.warning("Narrative fallback: no verified series selected")
-        return _fallback_response(ranked_candidates, interpretation)
-    return RecommendationResponse(
-        type="recommendations",
-        message=narrative.message,
-        preferences=interpretation.preferences,
-        recommendations=recommendations,
+        return _with_notice(
+            _fallback_response(ranked_candidates, interpretation), unapplied
+        )
+    return _with_notice(
+        RecommendationResponse(
+            type="recommendations",
+            message=narrative.message,
+            preferences=interpretation.preferences,
+            recommendations=recommendations,
+        ),
+        unapplied,
     )
+
+
+def _unapplied_exclusions(
+    request: RecommendationRequest,
+    interpretation: Interpretation,
+    available_genres: list[str],
+) -> tuple[str, ...]:
+    """Collect excluded genres, from either source, that TMDB does not have."""
+    requested = request.preferences.excluded_genres if request.preferences else []
+    _, unknown = translate_user_genres(requested, available_genres)
+    unique: dict[str, str] = {}
+    for value in (*interpretation.ignored_exclusions, *unknown):
+        unique.setdefault(value.casefold(), value)
+    return tuple(unique.values())
+
+
+def _with_notice(
+    response: RecommendationResponse,
+    unapplied: tuple[str, ...],
+) -> RecommendationResponse:
+    """Tell the user, in fixed words, which exclusions were not applied."""
+    if not unapplied:
+        return response
+    names = ", ".join(f"«{value}»" for value in unapplied)
+    noun = "ese género" if len(unapplied) == 1 else "esos géneros"
+    notice = f"No pude filtrar {names} porque el catálogo no tiene {noun}."
+    return response.model_copy(update={"message": f"{response.message} {notice}"})
 
 
 async def _find_candidates(

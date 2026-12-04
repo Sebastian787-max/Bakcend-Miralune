@@ -75,7 +75,9 @@ se volverá a aplicar. Para quitarlo, el cliente debe dejar de enviarlo.
 ### Géneros excluidos desconocidos
 
 Un género excluido que no corresponda a ningún género de TMDB se ignora; nunca
-se busca como tema.
+se busca como tema ni filtra resultados. Venga del mensaje o de la solicitud,
+las respuestas `recommendations` y `no_results` terminan su `message` con un
+aviso fijo: `No pude filtrar «X» porque el catálogo no tiene ese género.`
 
 ### Búsqueda por géneros
 

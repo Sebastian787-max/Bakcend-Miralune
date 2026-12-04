@@ -232,6 +232,7 @@ async def test_interpret_normalizes_genres_limits_themes_and_clamps_years() -> N
     assert len(result.themes) == 5
     assert "Género desconocido" in result.themes
     assert "inexistente" not in result.themes
+    assert result.ignored_exclusions == ["inexistente"]
     assert len(result.similar_to) == 5
 
 

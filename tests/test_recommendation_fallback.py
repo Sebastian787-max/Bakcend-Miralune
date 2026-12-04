@@ -45,10 +45,10 @@ class FailingConversationalProvider(FakeConversationalProvider):
             raise self.interpret_error
         return await super().interpret(*args)
 
-    async def write(self, *args):
+    async def write(self, *args, **context):
         if self.write_error:
             raise self.write_error
-        return await super().write(*args)
+        return await super().write(*args, **context)
 
 
 @pytest.mark.parametrize(

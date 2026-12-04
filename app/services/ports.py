@@ -93,4 +93,6 @@ class ConversationalProvider(Protocol):
         preferences: Preferences,
         ranked_candidates: list[RankedSeries],
         max_results: int,
+        *,
+        unapplied_exclusions: tuple[str, ...] = (),
     ) -> Narrative: ...

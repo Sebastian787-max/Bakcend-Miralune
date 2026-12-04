@@ -137,7 +137,9 @@ class FakeConversationalProvider:
         preferences: Preferences,
         ranked_candidates: list[RankedSeries],
         max_results: int,
+        **context: object,
     ) -> Narrative:
+        self.write_context = context
         self.ranked_candidates = ranked_candidates
         return self.narrative
 

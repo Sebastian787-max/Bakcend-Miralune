@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.catalog import router as catalog_router
 from app.api.exception_handlers import (
     http_exception_handler,
+    internal_error_middleware,
     provider_exception_handler,
     request_validation_exception_handler,
 )
@@ -23,6 +24,8 @@ def create_app(
     application_settings = settings or get_settings()
     application = FastAPI(title=application_settings.app_name, lifespan=lifespan)
     application.state.settings = application_settings
+    # Registered before CORS so that CORS wraps it and 500s keep their headers.
+    application.middleware("http")(internal_error_middleware)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=application_settings.allowed_origins,

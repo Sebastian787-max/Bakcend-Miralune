@@ -1,5 +1,6 @@
 """Conversational series recommendation endpoint."""
 
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -7,7 +8,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.core.clock import Clock, get_clock
 from app.core.settings import Settings
 from app.recommendations.date_window import build_date_window
+from app.recommendations.fallback import (
+    FALLBACK_MESSAGE,
+    build_fallback_recommendations,
+)
 from app.recommendations.normalization import normalize_text
+from app.recommendations.ranking import RankedSeries
 from app.recommendations.selection import select_recommendations
 from app.recommendations.year_range import allowed_year_range
 from app.schemas import (
@@ -25,6 +31,7 @@ from app.services.dependencies import (
 )
 from app.services.ports import ConversationalProvider, DiscoverCriteria, SeriesProvider
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
 
@@ -145,11 +152,18 @@ async def generate_recommendations(
             interpretation,
         )
 
-    narrative = await conversational_provider.write(
-        interpretation.preferences,
-        ranked_candidates,
-        RECOMMENDATIONS_MAX_ITEMS,
-    )
+    try:
+        narrative = await conversational_provider.write(
+            interpretation.preferences,
+            ranked_candidates,
+            RECOMMENDATIONS_MAX_ITEMS,
+        )
+    except Exception as error:
+        # The candidates are already verified, so a failed narrative must not
+        # discard them. Only the error type is logged: details may be sensitive.
+        logger.warning("Narrative fallback after %s", type(error).__name__)
+        return _fallback_response(ranked_candidates, interpretation)
+
     series_by_id = {item.series.id: item.series for item in ranked_candidates}
     reasons_by_id: dict[str, str] = {}
     for item in narrative.recommendations:
@@ -164,17 +178,25 @@ async def generate_recommendations(
         if candidate.series.id in reasons_by_id
     ]
     if not recommendations:
-        return _empty_response(
-            "no_results",
-            narrative.message
-            or "No encontré coincidencias verificadas. Puedes ajustar tu consulta.",
-            interpretation,
-        )
+        logger.warning("Narrative fallback: no verified series selected")
+        return _fallback_response(ranked_candidates, interpretation)
     return RecommendationResponse(
         type="recommendations",
         message=narrative.message,
         preferences=interpretation.preferences,
         recommendations=recommendations,
+    )
+
+
+def _fallback_response(
+    ranked_candidates: list[RankedSeries],
+    interpretation: Interpretation,
+) -> RecommendationResponse:
+    return RecommendationResponse(
+        type="recommendations",
+        message=FALLBACK_MESSAGE,
+        preferences=interpretation.preferences,
+        recommendations=build_fallback_recommendations(ranked_candidates),
     )
 
 

@@ -65,12 +65,22 @@ def test_request_and_message_exclusions_are_listed_once_each() -> None:
     )
 
     assert payload["message"] == (
-        "Opciones. No pude filtrar «terror», «gore» porque el catálogo no tiene "
-        "esos géneros."
+        "Opciones. Excluí: Comedia. No pude filtrar «terror», «gore» porque el "
+        "catálogo no tiene esos géneros."
     )
 
 
-def test_no_notice_when_every_exclusion_applies() -> None:
+def test_applied_exclusions_are_stated_by_the_server() -> None:
+    payload, _ = post(
+        [make_series("a", "A")],
+        [],
+        body={"preferences": {"excludedGenres": ["Comedia", "Drama"]}},
+    )
+
+    assert payload["message"] == "Opciones. Excluí: Comedia, Drama."
+
+
+def test_nothing_is_added_without_exclusions() -> None:
     payload, _ = post([make_series("a", "A")], [])
 
     assert payload["message"] == "Opciones."
@@ -79,4 +89,4 @@ def test_no_notice_when_every_exclusion_applies() -> None:
 def test_write_prompt_forbids_claiming_unapplied_exclusions() -> None:
     prompt = " ".join(SYSTEM_PROMPT_WRITE.split())
 
-    assert "PROHIBIDO afirmar o insinuar que se aplicó" in prompt
+    assert "PROHIBIDO mencionar filtros, exclusiones o géneros excluidos" in prompt

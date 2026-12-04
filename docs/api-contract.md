@@ -75,9 +75,16 @@ se volverá a aplicar. Para quitarlo, el cliente debe dejar de enviarlo.
 ### Géneros excluidos desconocidos
 
 Un género excluido que no corresponda a ningún género de TMDB se ignora; nunca
-se busca como tema ni filtra resultados. Venga del mensaje o de la solicitud,
-las respuestas `recommendations` y `no_results` terminan su `message` con un
-aviso fijo: `No pude filtrar «X» porque el catálogo no tiene ese género.`
+se busca como tema ni filtra resultados.
+
+### Frases sobre exclusiones
+
+Las escribe el servidor, no Claude, al final del `message` de las respuestas
+`recommendations` y `no_results`:
+
+- `Excluí: X, Y.` para las exclusiones aplicadas (`excludedGenres`).
+- `No pude filtrar «X» porque el catálogo no tiene ese género.` para las que no
+  existen en TMDB, vengan del mensaje o de la solicitud.
 
 ### Búsqueda por géneros
 

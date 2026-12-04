@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.core.clock import Clock, get_clock
 from app.core.settings import Settings
 from app.recommendations.date_window import build_date_window
+from app.recommendations.exclusion_notice import exclusion_sentences
 from app.recommendations.fallback import (
     FALLBACK_MESSAGE,
     build_fallback_recommendations,
@@ -213,13 +214,11 @@ def _with_notice(
     response: RecommendationResponse,
     unapplied: tuple[str, ...],
 ) -> RecommendationResponse:
-    """Tell the user, in fixed words, which exclusions were not applied."""
-    if not unapplied:
+    """End the message with the server's own account of the exclusions."""
+    sentences = exclusion_sentences(response.preferences.excluded_genres, unapplied)
+    if not sentences:
         return response
-    names = ", ".join(f"«{value}»" for value in unapplied)
-    noun = "ese género" if len(unapplied) == 1 else "esos géneros"
-    notice = f"No pude filtrar {names} porque el catálogo no tiene {noun}."
-    return response.model_copy(update={"message": f"{response.message} {notice}"})
+    return response.model_copy(update={"message": f"{response.message} {sentences}"})
 
 
 async def _find_candidates(

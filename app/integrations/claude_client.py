@@ -249,7 +249,8 @@ class ClaudeClient:
             allowed_genres,
             context=raw_preferences.description or "",
         )
-        excluded, excluded_themes = translate_user_genres(
+        # An unknown excluded genre is ignored: as a theme it would be searched for.
+        excluded, ignored_exclusions = translate_user_genres(
             raw_preferences.excluded_genres,
             allowed_genres,
             context=raw_preferences.description or "",
@@ -289,15 +290,12 @@ class ClaudeClient:
             max_year=selected_maximum,
             description=raw_preferences.description,
         )
-        themes = list(
-            dict.fromkeys(
-                [
-                    *genre_themes,
-                    *excluded_themes,
-                    *raw_preferences.themes,
-                ]
-            )
-        )[:5]
+        ignored = {value.casefold() for value in ignored_exclusions}
+        themes = [
+            theme
+            for theme in dict.fromkeys([*genre_themes, *raw_preferences.themes])
+            if theme.strip().casefold() not in ignored
+        ][:5]
         return Interpretation(
             intent=output.intent,
             clarification_question=(

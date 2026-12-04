@@ -142,6 +142,9 @@ async def get_series_watch_providers(
     if source != "tmdb" or not series_id.isdecimal():
         raise SeriesNotFound()
 
+    regions = await series_provider.list_watch_regions()
+    if all(item.code != region for item in regions):
+        raise HTTPException(status_code=422)
     return await series_provider.get_watch_providers(series_id, region)
 
 

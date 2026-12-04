@@ -66,6 +66,11 @@ resultado combinado.
 solicitud siga enviando ese filtro y el mensaje no lo sustituya por otro valor,
 se volverá a aplicar. Para quitarlo, el cliente debe dejar de enviarlo.
 
+### Géneros excluidos desconocidos
+
+Un género excluido que no corresponda a ningún género de TMDB se ignora; nunca
+se busca como tema.
+
 ### Búsqueda por géneros
 
 Primero se buscan series que tengan **todos** los géneros. Si hay dos o más
@@ -277,7 +282,8 @@ Si no existe una carátula, sinopsis, valoración o URL fuente, su valor debe se
 ### Query
 
 - `region`: código de país ISO 3166-1 alpha-2 devuelto por
-  `GET /api/watch-regions`.
+  `GET /api/watch-regions`. Un código que no esté en esa lista responde
+  `422 VALIDATION_ERROR`.
 
 Consulta la disponibilidad en ese país.
 Incluye servicios de suscripción, gratuitos y con anuncios.

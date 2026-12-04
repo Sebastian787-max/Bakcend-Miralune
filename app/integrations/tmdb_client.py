@@ -41,6 +41,7 @@ class TmdbClient:
         self._genre_names_by_id: dict[int, str] | None = None
         self._genre_ids_by_name: dict[str, int] | None = None
         self._image_base_url: str | None = None
+        self._watch_regions: list[WatchRegion] | None = None
         self._keyword_matches: dict[str, KeywordMatch] = {}
 
     async def discover(self, criteria: DiscoverCriteria) -> DiscoverResult:
@@ -170,6 +171,9 @@ class TmdbClient:
         )
 
     async def list_watch_regions(self) -> list[WatchRegion]:
+        if self._watch_regions is not None:
+            return self._watch_regions
+
         payload = await self._request_json(
             "/watch/providers/regions",
             params={"language": "es-ES"},
@@ -193,6 +197,8 @@ class TmdbClient:
             ):
                 raise InvalidProviderResponse()
             regions.append(WatchRegion(code=code.upper(), name=name.strip()))
+        # An empty list is not cached, so it cannot reject every region for good.
+        self._watch_regions = regions or None
         return regions
 
     async def list_genres(self) -> list[str]:

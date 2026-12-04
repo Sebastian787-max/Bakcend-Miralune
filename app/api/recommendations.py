@@ -14,7 +14,7 @@ from app.recommendations.fallback import (
     FALLBACK_MESSAGE,
     build_fallback_recommendations,
 )
-from app.recommendations.normalization import normalize_text
+from app.recommendations.normalization import normalize_genres, normalize_text
 from app.recommendations.preference_merge import merge_preferences
 from app.recommendations.ranking import RankedSeries
 from app.recommendations.selection import select_recommendations
@@ -180,7 +180,9 @@ async def _find_candidates(
 ) -> list[RankedSeries]:
     """Search for every genre first, widening to any genre if results are short.
 
-    At most two discovery queries are made per request.
+    Reference titles only identify a series whose genres drive the search; the
+    title search results are never candidates themselves. At most two discovery
+    queries are made per request.
     """
     preferences = interpretation.preferences
     date_from, date_to = build_date_window(
@@ -189,17 +191,28 @@ async def _find_candidates(
         today,
         settings.exclude_future_releases,
     )
+    references = await _find_references(series_provider, interpretation.similar_to)
+    excluded = normalize_genres(preferences.excluded_genres)
+    reference_genres = tuple(
+        dict.fromkeys(
+            genre
+            for reference in references
+            for genre in reference.genres
+            if not normalize_genres([genre]) & excluded
+        )
+    )
+    # Without a usable reference, the preferred genres drive the search.
+    search_genres = reference_genres or tuple(preferences.genres)
     criteria = DiscoverCriteria(
-        genres=tuple(preferences.genres),
+        genres=search_genres,
         excluded_genres=tuple(preferences.excluded_genres),
         themes=tuple(interpretation.themes),
         date_from=date_from,
         date_to=date_to,
     )
     candidates = list((await series_provider.discover(criteria)).series)
-    for title in interpretation.similar_to:
-        candidates.extend(await series_provider.search_title(title))
 
+    reference_ids = {reference.id for reference in references}
     reference_titles = {normalize_text(title) for title in interpretation.similar_to}
 
     def select(found: list[Series]) -> list[RankedSeries]:
@@ -207,7 +220,8 @@ async def _find_candidates(
             [
                 series
                 for series in found
-                if normalize_text(series.title) not in reference_titles
+                if series.id not in reference_ids
+                and normalize_text(series.title) not in reference_titles
                 and normalize_text(series.original_title or "") not in reference_titles
             ],
             preferences,
@@ -222,12 +236,40 @@ async def _find_candidates(
 
     ranked = select(candidates)
     # With a single genre, "any" and "every" are the same query.
-    if len(preferences.genres) > 1 and len(ranked) < RECOMMENDATIONS_MAX_ITEMS:
+    if len(search_genres) > 1 and len(ranked) < RECOMMENDATIONS_MAX_ITEMS:
         wider = await series_provider.discover(
             replace(criteria, match_any_genre=True)
         )
         ranked = select([*candidates, *wider.series])
     return ranked
+
+
+async def _find_references(
+    series_provider: SeriesProvider,
+    titles: list[str],
+) -> list[Series]:
+    """Pick the best match per title: an exact name, else the top result."""
+    references: list[Series] = []
+    for title in titles:
+        found = await series_provider.search_title(title)
+        if not found:
+            continue
+        wanted = normalize_text(title)
+        references.append(
+            next(
+                (
+                    series
+                    for series in found
+                    if wanted
+                    in (
+                        normalize_text(series.title),
+                        normalize_text(series.original_title or ""),
+                    )
+                ),
+                found[0],
+            )
+        )
+    return references
 
 
 def _fallback_response(

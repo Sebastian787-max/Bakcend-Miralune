@@ -34,9 +34,15 @@ claves.
 
 Interpreta la solicitud con Claude, busca candidatos verificados en TMDB,
 aplica filtros de fecha y preferencias y devuelve explicaciones basadas solo
-en esos candidatos. Las series de referencia (`similarTo`, interpretadas del
-mensaje) se buscan por título; sus resultados se suman a los candidatos y la
-propia serie de referencia no se recomienda.
+en esos candidatos.
+
+Los títulos de referencia (`similarTo`, interpretados del mensaje) solo sirven
+para identificar una serie: la que coincida exactamente por título o título
+original y, si no hay, el primer resultado de TMDB. La búsqueda de candidatos
+usa los géneros de esas series, sin los excluidos; los resultados de la
+búsqueda por título no son candidatos y la serie de referencia no se
+recomienda. Las preferencias (géneros, exclusiones y años) siguen filtrando. Si
+no se identifica ninguna referencia, se usan los géneros de las preferencias.
 
 La solicitud se valida antes de usar cualquier proveedor.
 

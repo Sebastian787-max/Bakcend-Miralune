@@ -13,6 +13,7 @@ from app.recommendations.date_window import build_date_window
 from app.recommendations.fallback import (
     FALLBACK_MESSAGE,
     build_fallback_recommendations,
+    describe_match,
 )
 from app.recommendations.normalization import normalize_genres, normalize_text
 from app.recommendations.preference_merge import merge_preferences
@@ -156,7 +157,12 @@ async def generate_recommendations(
     recommendations = [
         Recommendation(
             series=candidate.series,
-            reason=reasons_by_id[candidate.series.id],
+            # Without a synopsis there is nothing to ground a written reason on.
+            reason=(
+                reasons_by_id[candidate.series.id]
+                if candidate.series.synopsis
+                else describe_match(candidate.reasons)
+            ),
         )
         for candidate in ranked_candidates
         if candidate.series.id in reasons_by_id

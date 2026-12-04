@@ -86,6 +86,10 @@ exclusiones se aplican en ambas. Hay como máximo dos consultas de
 descubrimiento a TMDB por solicitud; las consultas auxiliares (géneros, temas,
 títulos de referencia, imágenes) no cuentan en ese máximo.
 
+### Series sin sinopsis
+
+Su `reason` es siempre el determinista descrito abajo, no el texto de Claude.
+
 ### Respaldo de la redacción
 
 Si hay candidatos verificados y Claude falla al redactar, devuelve una lista

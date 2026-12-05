@@ -1,5 +1,6 @@
 """Application data contracts."""
 
+from .catalog import Genre, GenreList, SeriesList
 from .conversation import (
     Interpretation,
     InterpretationToolOutput,
@@ -15,10 +16,18 @@ from .recommendations import (
     RecommendationResponse,
 )
 from .series import Series
+from .watch_providers import (
+    WatchProvider,
+    WatchProviders,
+    WatchRegion,
+    WatchRegionList,
+)
 
 __all__ = [
     "ErrorDetail",
     "ErrorResponse",
+    "Genre",
+    "GenreList",
     "Interpretation",
     "InterpretationToolOutput",
     "Message",
@@ -29,4 +38,9 @@ __all__ = [
     "RecommendationRequest",
     "RecommendationResponse",
     "Series",
+    "SeriesList",
+    "WatchProvider",
+    "WatchProviders",
+    "WatchRegion",
+    "WatchRegionList",
 ]

@@ -5,7 +5,16 @@ from datetime import date
 from typing import Protocol
 
 from app.recommendations.ranking import RankedSeries
-from app.schemas import Interpretation, Message, Narrative, Preferences, Series
+from app.schemas import (
+    Genre,
+    Interpretation,
+    Message,
+    Narrative,
+    Preferences,
+    Series,
+    WatchProviders,
+    WatchRegion,
+)
 
 
 @dataclass(frozen=True)
@@ -18,6 +27,7 @@ class DiscoverCriteria:
     date_from: date | None = None
     date_to: date | None = None
     page: int = 1
+    match_any_genre: bool = False
 
 
 @dataclass(frozen=True)
@@ -44,11 +54,25 @@ class SeriesProvider(Protocol):
 
     async def discover(self, criteria: DiscoverCriteria) -> DiscoverResult: ...
 
-    async def search_title(self, title: str) -> list[Series]: ...
+    async def search_title(
+        self,
+        title: str,
+        year: int | None = None,
+    ) -> list[Series]: ...
 
     async def get_detail(self, series_id: str) -> Series | None: ...
 
+    async def get_watch_providers(
+        self,
+        series_id: str,
+        region: str,
+    ) -> WatchProviders: ...
+
+    async def list_watch_regions(self) -> list[WatchRegion]: ...
+
     async def list_genres(self) -> list[str]: ...
+
+    async def list_genre_options(self) -> list[Genre]: ...
 
 
 class ConversationalProvider(Protocol):
@@ -69,4 +93,7 @@ class ConversationalProvider(Protocol):
         preferences: Preferences,
         ranked_candidates: list[RankedSeries],
         max_results: int,
+        *,
+        unapplied_exclusions: tuple[str, ...] = (),
+        references: tuple[Series, ...] = (),
     ) -> Narrative: ...

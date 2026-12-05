@@ -201,6 +201,28 @@ def test_more_genre_matches_rank_before_fewer_matches() -> None:
     assert result[0].reasons.genres == ("Misterio", "Ciencia ficción")
 
 
+def test_broad_recommendations_prioritize_new_genres() -> None:
+    result = select_recommendations(
+        [
+            series("crime", genres=["Crimen", "Drama"], rating=9.0),
+            series("repeat", genres=["Crimen", "Drama"], rating=8.9),
+            series("comedy", genres=["Comedia"], rating=7.0),
+            series("mystery", genres=["Misterio"], rating=6.0),
+        ],
+        preferences(),
+        date(2026, 6, 15),
+        False,
+        3,
+        diversify=True,
+    )
+
+    assert [item.series.id for item in result] == [
+        "crime",
+        "comedy",
+        "mystery",
+    ]
+
+
 def test_description_and_theme_words_are_normalized_in_ranking() -> None:
     temporal = series(
         "temporal",

@@ -23,6 +23,7 @@ from app.schemas import (
     Message,
     Narrative,
     Preferences,
+    Series,
 )
 
 from .prompts import (
@@ -108,6 +109,9 @@ class ClaudeClient:
         preferences: Preferences,
         ranked_candidates: list[RankedSeries],
         max_results: int,
+        *,
+        unapplied_exclusions: tuple[str, ...] = (),
+        references: tuple[Series, ...] = (),
     ) -> Narrative:
         system = SYSTEM_PROMPT_WRITE.format(max_results=max_results)
         candidate_payload = [
@@ -129,6 +133,21 @@ class ClaudeClient:
                     ensure_ascii=False,
                 ),
                 "</preferencias>",
+                "<exclusiones_no_aplicadas>",
+                self._sanitize_json_block(
+                    list(unapplied_exclusions),
+                    "exclusiones_no_aplicadas",
+                ),
+                "</exclusiones_no_aplicadas>",
+                "<referencias>",
+                self._sanitize_json_block(
+                    [
+                        {"title": item.title, "genres": item.genres}
+                        for item in references
+                    ],
+                    "referencias",
+                ),
+                "</referencias>",
                 "<candidatos>",
                 self._sanitize_json_block(
                     candidate_payload,
@@ -249,7 +268,8 @@ class ClaudeClient:
             allowed_genres,
             context=raw_preferences.description or "",
         )
-        excluded, excluded_themes = translate_user_genres(
+        # An unknown excluded genre is ignored: as a theme it would be searched for.
+        excluded, ignored_exclusions = translate_user_genres(
             raw_preferences.excluded_genres,
             allowed_genres,
             context=raw_preferences.description or "",
@@ -289,15 +309,12 @@ class ClaudeClient:
             max_year=selected_maximum,
             description=raw_preferences.description,
         )
-        themes = list(
-            dict.fromkeys(
-                [
-                    *genre_themes,
-                    *excluded_themes,
-                    *raw_preferences.themes,
-                ]
-            )
-        )[:5]
+        ignored = {value.casefold() for value in ignored_exclusions}
+        themes = [
+            theme
+            for theme in dict.fromkeys([*genre_themes, *raw_preferences.themes])
+            if theme.strip().casefold() not in ignored
+        ][:5]
         return Interpretation(
             intent=output.intent,
             clarification_question=(
@@ -312,6 +329,7 @@ class ClaudeClient:
             preferences=preferences,
             themes=themes,
             similar_to=list(dict.fromkeys(raw_preferences.similar_to))[:5],
+            ignored_exclusions=list(ignored_exclusions),
         )
 
     @staticmethod

@@ -30,6 +30,7 @@ class Interpretation(ContractModel):
     preferences: Preferences
     themes: list[str] = Field(default_factory=list, max_length=5)
     similar_to: list[str] = Field(default_factory=list, max_length=5)
+    ignored_exclusions: list[str] = Field(default_factory=list)
 
 
 class InterpretationToolOutput(ContractModel):

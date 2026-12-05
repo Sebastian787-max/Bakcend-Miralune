@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,6 +31,14 @@ class Settings(BaseSettings):
         le=1.0,
     )
     context_max_messages: int = Field(default=10, ge=0)
+
+    @field_validator("tmdb_read_token", "anthropic_api_key", mode="before")
+    @classmethod
+    def blank_secret_is_missing(cls, value: object) -> object:
+        """Treat an empty variable, as in `.env.example`, as not configured."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @property
     def allowed_origins(self) -> list[str]:

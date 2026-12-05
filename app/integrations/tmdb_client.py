@@ -41,7 +41,7 @@ class TmdbClient:
         self._genre_names_by_id: dict[int, str] | None = None
         self._genre_ids_by_name: dict[str, int] | None = None
         self._image_base_url: str | None = None
-        self._image_base_loaded = False
+        self._watch_regions: list[WatchRegion] | None = None
         self._keyword_matches: dict[str, KeywordMatch] = {}
 
     async def discover(self, criteria: DiscoverCriteria) -> DiscoverResult:
@@ -65,7 +65,11 @@ class TmdbClient:
         )
 
         if included_genres:
-            params["with_genres"] = ",".join(str(item) for item in included_genres)
+            # TMDB reads "," as every genre and "|" as any of them.
+            separator = "|" if criteria.match_any_genre else ","
+            params["with_genres"] = separator.join(
+                str(item) for item in included_genres
+            )
         if excluded_genres:
             params["without_genres"] = ",".join(
                 str(item) for item in excluded_genres
@@ -167,6 +171,9 @@ class TmdbClient:
         )
 
     async def list_watch_regions(self) -> list[WatchRegion]:
+        if self._watch_regions is not None:
+            return self._watch_regions
+
         payload = await self._request_json(
             "/watch/providers/regions",
             params={"language": "es-ES"},
@@ -190,6 +197,8 @@ class TmdbClient:
             ):
                 raise InvalidProviderResponse()
             regions.append(WatchRegion(code=code.upper(), name=name.strip()))
+        # An empty list is not cached, so it cannot reject every region for good.
+        self._watch_regions = regions or None
         return regions
 
     async def list_genres(self) -> list[str]:
@@ -531,9 +540,10 @@ class TmdbClient:
         return names
 
     async def _load_image_base_url(self) -> str | None:
-        if self._image_base_loaded:
+        # Only a successful lookup is cached: this instance lives as long as the
+        # process, so a transient failure must not disable posters until restart.
+        if self._image_base_url is not None:
             return self._image_base_url
-        self._image_base_loaded = True
         try:
             payload = await self._request_json("/configuration")
         except (

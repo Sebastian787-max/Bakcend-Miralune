@@ -137,7 +137,9 @@ class FakeConversationalProvider:
         preferences: Preferences,
         ranked_candidates: list[RankedSeries],
         max_results: int,
+        **context: object,
     ) -> Narrative:
+        self.write_context = context
         self.ranked_candidates = ranked_candidates
         return self.narrative
 
@@ -303,12 +305,13 @@ def test_clarification_skips_discovery_and_returns_question() -> None:
 def test_similar_titles_are_searched_but_not_recommended_as_themselves() -> None:
     similar = make_series("similar", "Otra serie")
     series_provider = FakeSeriesProvider(
+        discovered=[make_series("seed", "Serie base"), similar],
         searched={
             "Serie base": [
                 make_series("seed", "Serie base"),
-                similar,
+                make_series("namesake", "Serie base: el regreso"),
             ]
-        }
+        },
     )
     conversational_provider = FakeConversationalProvider(
         interpretation=Interpretation(

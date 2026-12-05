@@ -1,6 +1,9 @@
 """HTTP exception handlers for user-safe errors."""
 
-from fastapi import Request
+import logging
+from collections.abc import Awaitable, Callable
+
+from fastapi import Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -14,6 +17,8 @@ from app.core.errors import (
     SeriesNotFound,
 )
 from app.schemas import ErrorDetail, ErrorResponse
+
+logger = logging.getLogger(__name__)
 
 PROVIDER_ERROR_RESPONSES: dict[type[ProviderError], tuple[int, str]] = {
     SeriesNotFound: (404, "SERIES_NOT_FOUND"),
@@ -96,3 +101,28 @@ async def http_exception_handler(
         status_code=exception.status_code,
         content=response.model_dump(by_alias=True),
     )
+
+
+async def internal_error_middleware(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[Response]],
+) -> Response:
+    """Answer any unexpected failure with a generic envelope.
+
+    This is a middleware rather than an `Exception` handler because Starlette
+    re-raises after such a handler, and the server would log the full traceback.
+    """
+    try:
+        return await call_next(request)
+    except Exception as error:
+        logger.error("Unhandled %s", type(error).__name__)
+        response = ErrorResponse(
+            error=ErrorDetail(
+                code="INTERNAL_ERROR",
+                message="No se pudo completar la solicitud.",
+            )
+        )
+        return JSONResponse(
+            status_code=500,
+            content=response.model_dump(by_alias=True),
+        )
